@@ -154,15 +154,75 @@ const enviarEvidencia = async () => {
     const confirmacion = await Swal.fire({ title: '¿Enviar evidencia?', text: 'El equipo MRJUEGOZ revisará la configuración antes de activar la garantía.', icon: 'question', showCancelButton: true, confirmButtonText: 'Sí, enviar', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626', reverseButtons: true });
     if (!confirmacion.isConfirmed) return;
 
+    let respuestaRecibida = false;
+    let cancelarCarga = null;
+    let temporizadorInactividad = null;
+    const detenerTemporizador = () => {
+        if (temporizadorInactividad) window.clearTimeout(temporizadorInactividad);
+        temporizadorInactividad = null;
+    };
+    const vigilarInactividad = () => {
+        detenerTemporizador();
+        temporizadorInactividad = window.setTimeout(() => {
+            respuestaRecibida = true;
+            cancelarCarga?.cancel();
+            Swal.fire({
+                title: 'La carga se detuvo',
+                text: 'No recibimos avance durante 90 segundos. Revisa tu conexión e intenta nuevamente; el archivo sigue seleccionado.',
+                icon: 'warning',
+                confirmButtonColor: '#dc2626',
+            });
+        }, 90000);
+    };
     evidenciaForm.post(route('portal.garantias.store', [props.juego.origen, props.juego.id]), {
         forceFormData: true,
         preserveScroll: true,
-        onStart: () => Swal.fire({ title: 'Subiendo evidencia…', text: 'No cierres esta ventana mientras termina la carga.', allowOutsideClick: false, didOpen: () => Swal.showLoading() }),
-        onError: (errores) => Swal.fire({ title: 'No se pudo enviar', text: Object.values(errores).join('\n'), icon: 'error', confirmButtonColor: '#dc2626' }),
+        onCancelToken: (token) => { cancelarCarga = token; },
+        onStart: () => {
+            vigilarInactividad();
+            Swal.fire({
+                title: 'Subiendo evidencia…',
+                html: '<p>No cierres esta ventana mientras termina la carga.</p><p class="mt-3 text-sm">Preparando archivo…</p>',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                showConfirmButton: false,
+                didOpen: () => Swal.showLoading(),
+            });
+        },
+        onProgress: (progreso) => {
+            vigilarInactividad();
+            const porcentaje = Math.max(0, Math.min(100, Math.round(progreso?.percentage ?? 0)));
+            Swal.update({
+                html: `<p>No cierres esta ventana mientras termina la carga.</p>
+                    <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-200">
+                        <div class="h-full bg-red-600 transition-all" style="width: ${porcentaje}%"></div>
+                    </div>
+                    <p class="mt-2 text-sm font-bold">${porcentaje}% enviado</p>`,
+            });
+            Swal.showLoading();
+        },
+        onError: (errores) => {
+            respuestaRecibida = true;
+            const mensaje = Object.values(errores ?? {}).filter(Boolean).join('\n')
+                || 'La carga se interrumpió. Revisa tu conexión e intenta nuevamente.';
+            Swal.fire({ title: 'No se pudo enviar', text: mensaje, icon: 'error', confirmButtonColor: '#dc2626' });
+        },
         onSuccess: () => {
+            respuestaRecibida = true;
             evidenciaForm.reset();
             nombreArchivo.value = '';
             Swal.fire({ title: 'Evidencia enviada', text: 'La instalación quedó pendiente de revisión.', icon: 'success', confirmButtonColor: '#16a34a' });
+        },
+        onFinish: () => {
+            detenerTemporizador();
+            if (respuestaRecibida) return;
+
+            Swal.fire({
+                title: 'La carga no terminó',
+                text: 'La conexión o el servidor interrumpieron el envío. El archivo sigue seleccionado para que puedas intentarlo nuevamente.',
+                icon: 'warning',
+                confirmButtonColor: '#dc2626',
+            });
         },
     });
 };

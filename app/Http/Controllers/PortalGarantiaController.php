@@ -10,6 +10,7 @@ use App\Models\PortalJuegoAcceso;
 use App\Models\Ventas;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -59,7 +60,35 @@ class PortalGarantiaController extends Controller
         ]);
 
         $archivo = $datos['archivo'];
-        $path = $archivo->store("garantias/{$cliente->id}", 'local');
+        $contexto = [
+            'cliente_id' => $cliente->id,
+            'origen' => $origen,
+            'juego_id' => $id,
+            'tipo' => $esPrimaria ? 'foto' : 'video',
+            'tamano_bytes' => $archivo->getSize(),
+            'mime_type' => $archivo->getMimeType(),
+        ];
+
+        try {
+            $path = $archivo->store("garantias/{$cliente->id}", 'local');
+        } catch (\Throwable $error) {
+            Log::error('No se pudo almacenar una evidencia del portal.', $contexto + [
+                'error' => $error->getMessage(),
+            ]);
+
+            throw ValidationException::withMessages([
+                'archivo' => 'No pudimos guardar el archivo. Revisa tu conexión e intenta nuevamente.',
+            ]);
+        }
+
+        if (! is_string($path) || $path === '' || ! Storage::disk('local')->exists($path)) {
+            Log::error('El almacenamiento no confirmó la evidencia del portal.', $contexto);
+
+            throw ValidationException::withMessages([
+                'archivo' => 'No pudimos confirmar la carga del archivo. Intenta nuevamente.',
+            ]);
+        }
+
         $nombreOriginal = preg_replace('/[\r\n"]+/', '', basename($archivo->getClientOriginalName()));
 
         try {
@@ -78,8 +107,20 @@ class PortalGarantiaController extends Controller
             ]);
         } catch (\Throwable $error) {
             Storage::disk('local')->delete($path);
-            throw $error;
+            Log::error('La evidencia se almacenó, pero no se pudo registrar.', $contexto + [
+                'archivo_path' => $path,
+                'error' => $error->getMessage(),
+            ]);
+
+            throw ValidationException::withMessages([
+                'archivo' => 'El archivo se recibió, pero no pudimos completar el registro. Intenta nuevamente.',
+            ]);
         }
+
+        Log::info('Evidencia del portal recibida correctamente.', $contexto + [
+            'evidencia_id' => $evidencia->id,
+            'archivo_path' => $path,
+        ]);
 
         try {
             Notificaciones::create([

@@ -17,7 +17,7 @@ import FormTextarea from './Components/FormTextarea.vue';
 import SectionCard from './Components/SectionCard.vue';
 import ClienteFormModal from '@/Pages/Clientes/Components/ClienteFormModal.vue';
 
-const props = defineProps({ canales: Array, metodosPago: Array, puedeEditarClientes: Boolean });
+const props = defineProps({ canales: Array, metodosPago: Array, puedeEditarClientes: Boolean, accesosRapidos: { type: Array, default: () => [] } });
 const modoCliente = ref('existente');
 const busquedaCliente = ref('');
 const clientes = ref([]);
@@ -100,6 +100,21 @@ const aplicarConsolas = (juego, detalle) => {
     if (ps4 && !ps5) detalle.consola = 'PS4';
     else if (ps5 && !ps4) detalle.consola = 'PS5';
     else if (!detalle.consolas[detalle.consola?.toLowerCase()]) detalle.consola = '';
+};
+const seleccionarAccesoRapido = (producto) => {
+    let detalle = form.detalles.find((item) => !String(item.juego || '').trim());
+    if (!detalle) {
+        detalle = detalleVacio();
+        form.detalles.push(detalle);
+    }
+
+    detalle.juego = producto.nombre;
+    detalle.tipo_cuenta = 'Primaria';
+    detalle.cantidad = 1;
+    detalle.precio_unitario = String(producto.precio);
+    detalle.descuento = 0;
+    aplicarConsolas(producto, detalle);
+    detalle.consola = 'PS5';
 };
 const agregarPago = () => form.pagos.push(pagoVacio());
 const quitarPago = (indice) => form.pagos.splice(indice, 1);
@@ -185,6 +200,26 @@ const guardar = async () => {
 
                 <SectionCard title="2. Juegos solicitados" description="Agrega cada juego con su licencia, consola, cantidad y precio." icon="fa-solid fa-gamepad text-blue-500">
                     <template #actions><PrimaryButton type="button" class="w-full justify-center sm:w-auto" @click="agregarDetalle"><i class="fa-solid fa-plus mr-2"></i>Agregar juego</PrimaryButton></template>
+                    <div v-if="accesosRapidos.length" class="mb-5 rounded-2xl border border-purple-100 bg-gradient-to-r from-purple-50 via-white to-red-50 p-4">
+                        <div class="mb-3">
+                            <p class="text-sm font-black text-gray-900"><i class="fa-solid fa-bolt mr-2 text-amber-500"></i>Selección rápida</p>
+                            <p class="mt-1 text-xs text-gray-500">Agrega el juego como cuenta Primaria para PS5 con un solo clic.</p>
+                        </div>
+                        <div class="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+                            <button v-for="producto in accesosRapidos" :key="producto.id" type="button" class="group flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-red-300 hover:shadow-md" @click="seleccionarAccesoRapido(producto)">
+                                <div class="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
+                                    <img v-if="producto.url_imagen" :src="producto.url_imagen" :alt="producto.nombre_corto" class="h-full w-full object-cover" />
+                                    <div v-else class="flex h-full items-center justify-center text-red-400"><i class="fa-solid fa-gamepad text-xl"></i></div>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate font-black text-gray-900 group-hover:text-red-700">{{ producto.nombre_corto }}</p>
+                                    <p class="mt-1 text-xs font-bold text-purple-700">Primaria · PS5</p>
+                                    <p class="mt-1 text-sm font-black text-green-700">{{ dinero(producto.precio) }}</p>
+                                </div>
+                                <i class="fa-solid fa-plus-circle text-xl text-red-500"></i>
+                            </button>
+                        </div>
+                    </div>
                     <div class="space-y-4">
                         <article v-for="(detalle, indice) in form.detalles" :key="indice" class="rounded-xl border border-gray-100 bg-gray-50 p-4">
                             <div class="mb-4 flex items-center justify-between"><h3 class="font-bold text-gray-900"><span class="mr-2 rounded-full bg-gray-200 px-2 py-1 text-xs">#{{ indice + 1 }}</span>{{ detalle.juego || 'Nuevo juego' }}</h3><DangerButton v-if="form.detalles.length > 1" type="button" class="h-8 w-8 justify-center" title="Quitar juego" @click="quitarDetalle(indice)"><i class="fa-solid fa-trash"></i></DangerButton></div>

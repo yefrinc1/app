@@ -54,6 +54,14 @@ class CodigoVerificacionController extends Controller
                     'respaldo' => $codigoRespaldo,
                 ]);
             }
+
+            $cuentaJugableId = $correoMadre->cuentaComoHijo()->value('id');
+            if ($cuentaJugableId) {
+                Notificaciones::query()
+                    ->where('id_correo_juego', $cuentaJugableId)
+                    ->where('tipo', 'crear_codigos')
+                    ->delete();
+            }
         } else {
             $correoJuego = CorreoJuego::where('correo', $validatedData['correo'])->first();
             CodigoVerificacion::where('id_correo_juego', $correoJuego->id)->delete();

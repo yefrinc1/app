@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePedidoRequest;
 use App\Models\Cliente;
+use App\Models\Juego;
 use App\Models\Pedido;
 use App\Models\PedidoEntrega;
 use App\Models\PedidoHistorial;
@@ -72,10 +73,39 @@ class PedidoController extends Controller
 
     public function create(Request $request)
     {
+        $configuracionRapida = collect([
+            'Grand Theft Auto VI: Ultimate Edition' => [
+                'nombre_corto' => 'GTA 6 Ultimate',
+                'precio' => 199900,
+            ],
+            'EA SPORTS FC 27 Edición Estándar para PS4 y PS5' => [
+                'nombre_corto' => 'FC 27 Estándar',
+                'precio' => 99900,
+            ],
+        ]);
+        $juegosRapidos = Juego::query()
+            ->whereIn('nombre', $configuracionRapida->keys())
+            ->where('activo', true)
+            ->get(['id', 'nombre', 'url_imagen', 'consola'])
+            ->keyBy('nombre');
+        $accesosRapidos = $configuracionRapida->map(function ($configuracion, $nombre) use ($juegosRapidos) {
+            $juego = $juegosRapidos->get($nombre);
+
+            return $juego ? [
+                'id' => $juego->id,
+                'nombre' => $juego->nombre,
+                'nombre_corto' => $configuracion['nombre_corto'],
+                'url_imagen' => $juego->url_imagen,
+                'consola' => $juego->consola,
+                'precio' => $configuracion['precio'],
+            ] : null;
+        })->filter()->values();
+
         return Inertia::render('Pedidos/Create', [
             'canales' => ['manual', 'instagram', 'whatsapp', 'jumpseller', 'otro'],
             'metodosPago' => ['Bancolombia', 'Nequi', 'Mercado Pago', 'Jumpseller', 'Efectivo', 'Otro'],
             'puedeEditarClientes' => $request->user()->can('clientes.editar'),
+            'accesosRapidos' => $accesosRapidos,
         ]);
     }
 

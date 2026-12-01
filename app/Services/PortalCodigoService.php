@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CodigoVerificacion;
+use App\Models\CorreoJuego;
 use App\Models\Notificaciones;
 use App\Models\PedidoEntrega;
 use App\Models\PortalCodigoSolicitud;
@@ -24,6 +25,12 @@ class PortalCodigoService
         $hayStock = $this->hayStock($cuenta['correo_juego_id']);
         $esPrimaria = $this->esPrimaria($cuenta);
         $visible = $mostrarInstalacion ? $cuenta['codigo_instalacion'] : $solicitudHoy?->codigo;
+
+        // Puede haberse agotado desde otro flujo (venta, asignación o generación
+        // interna). Si un cliente llega al portal sin stock, la alerta debe quedar.
+        if ($esPrimaria && $cuenta['correo_juego_id'] && ! $hayStock) {
+            $this->notificarFaltaCodigos($cuenta['correo_juego_id']);
+        }
 
         return [
             'visible' => $visible,
@@ -65,8 +72,7 @@ class PortalCodigoService
                 ]);
             }
 
-            $codigo = CodigoVerificacion::query()
-                ->where('id_correo_juego', $cuenta['correo_juego_id'])
+            $codigo = $this->consultaCodigos($cuenta['correo_juego_id'])
                 ->where('disponible', 1)
                 ->where('respaldo', 0)
                 ->orderBy('id')
@@ -192,26 +198,34 @@ class PortalCodigoService
             return false;
         }
 
-        return CodigoVerificacion::query()
-            ->where('id_correo_juego', $correoJuegoId)
+        return $this->consultaCodigos($correoJuegoId)
             ->where('disponible', 1)
             ->where('respaldo', 0)
             ->exists();
     }
 
-    private function notificarFaltaCodigos(int $correoJuegoId): void
+    private function consultaCodigos(int $correoJuegoId)
     {
-        $existe = Notificaciones::query()
-            ->where('id_correo_juego', $correoJuegoId)
-            ->where('tipo', 'crear_codigos')
-            ->where('mensaje', 'Se necesita crear codigos')
-            ->exists();
+        $correoJuego = CorreoJuego::query()
+            ->select('id', 'id_correo_madre', 'es_cuenta_madre')
+            ->find($correoJuegoId);
 
-        if ($existe) {
-            return;
+        if (! $correoJuego) {
+            return CodigoVerificacion::query()->whereRaw('1 = 0');
         }
 
-        Notificaciones::create([
+        return CodigoVerificacion::query()->where(function ($query) use ($correoJuego) {
+            $query->where('id_correo_juego', $correoJuego->id);
+
+            if ($correoJuego->es_cuenta_madre && $correoJuego->id_correo_madre) {
+                $query->orWhere('id_correo_madre', $correoJuego->id_correo_madre);
+            }
+        });
+    }
+
+    private function notificarFaltaCodigos(int $correoJuegoId): void
+    {
+        Notificaciones::firstOrCreate([
             'id_correo_juego' => $correoJuegoId,
             'tipo' => 'crear_codigos',
             'mensaje' => 'Se necesita crear codigos',

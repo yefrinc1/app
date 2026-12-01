@@ -346,6 +346,11 @@ class CorreoJuegoController extends Controller
                     'respaldo' => $indice === 0 ? 1 : 0,
                 ]);
             }
+
+            Notificaciones::query()
+                ->where('id_correo_juego', $correoJuego->id)
+                ->where('tipo', 'crear_codigos')
+                ->delete();
         });
     }
 
