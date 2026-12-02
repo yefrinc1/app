@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\CierreCaja;
 use App\Models\Movimientos;
 use App\Models\Ventas;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
 
 class CierreCajaController extends Controller
 {
@@ -152,7 +152,7 @@ class CierreCajaController extends Controller
         $ventas = Ventas::whereDate('created_at', $fecha)
             ->with('correoJuego')
             ->get()
-            ->map(fn($venta) => [
+            ->map(fn ($venta) => [
                 'cliente' => $venta->cliente,
                 'tipo_cuenta' => $venta->tipo_cuenta,
                 'consola' => $venta->consola,
@@ -166,7 +166,7 @@ class CierreCajaController extends Controller
 
         $movimientos = Movimientos::whereDate('created_at', $fecha)
             ->get()
-            ->map(fn($movimiento) => [
+            ->map(fn ($movimiento) => [
                 'cliente' => $movimiento->observaciones,
                 'tipo_cuenta' => null,
                 'consola' => null,
@@ -184,19 +184,19 @@ class CierreCajaController extends Controller
         $saldoInicial = $ultimoCierre->saldo_final ?? 0;
 
         $ingresos = Ventas::whereDate('created_at', $fecha)
-        ->sum('precio');
+            ->sum('precio');
 
         $movimientoIngresoHoy = Movimientos::whereDate('created_at', $fecha)
-        ->where('tipo', 'Ingreso')
-        ->sum('valor');
+            ->where('tipo', 'Ingreso')
+            ->sum('valor');
 
         $egresos = Movimientos::where('tipo', 'Egreso')
-        ->whereDate('created_at', $fecha)
-        ->sum('valor');
+            ->whereDate('created_at', $fecha)
+            ->sum('valor');
 
         $retiroUtilidades = Movimientos::where('tipo', 'Retiro Utilidades')
-        ->whereDate('created_at', $fecha)
-        ->sum('valor');
+            ->whereDate('created_at', $fecha)
+            ->sum('valor');
 
         $saldoFinal = $saldoInicial + ($ingresos + $movimientoIngresoHoy - $egresos - $retiroUtilidades);
 
@@ -230,44 +230,7 @@ class CierreCajaController extends Controller
             'observaciones' => $request->observaciones,
         ]);
 
-        return redirect()->route("cierre-caja.index", ['mensaje' => 'Se cerro la caja correctamente']);
-    }
-
-    public function cierreCajaAutomatico()
-    {
-        $fecha = Carbon::yesterday()->toDateString();
-
-        if (CierreCaja::whereDate('fecha', $fecha)->exists()) {
-            return response()->json(['message' => 'Ya existe cierre para ' . $fecha], 200);
-        }
-
-        $ultimoCierre = CierreCaja::latest()->first();
-        $saldoInicial = $ultimoCierre->saldo_final ?? 0;
-
-        $ingresos = Ventas::whereDate('created_at', $fecha)->sum('precio');
-        $movimientoIngresoHoy = Movimientos::whereDate('created_at', $fecha)
-            ->where('tipo', 'Ingreso')
-            ->sum('valor');
-
-        $egresos = Movimientos::whereDate('created_at', $fecha)
-            ->where('tipo', 'Egreso')
-            ->sum('valor');
-
-        $retiroUtilidades = Movimientos::whereDate('created_at', $fecha)
-            ->where('tipo', 'Retiro Utilidades')
-            ->sum('valor');
-
-        $saldoFinal = $saldoInicial + ($ingresos + $movimientoIngresoHoy - $egresos - $retiroUtilidades);
-
-        CierreCaja::create([
-            'fecha' => $fecha,
-            'saldo_inicial' => $saldoInicial,
-            'ingresos' => $ingresos + $movimientoIngresoHoy,
-            'egresos' => $egresos,
-            'saldo_final' => $saldoFinal,
-        ]);
-
-        return response()->json(['message' => 'Cierre creado', 'fecha' => $fecha], 201);
+        return redirect()->route('cierre-caja.index', ['mensaje' => 'Se cerro la caja correctamente']);
     }
 
     public function destroy(string $id)

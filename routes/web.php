@@ -124,7 +124,5 @@ Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function ()
     require __DIR__.'/pedidos.php';
 });
 
-Route::get('/cierre-caja-automatico', [CierreCajaController::class, 'cierreCajaAutomatico'])->name('cierre-caja-automatico');
-
 require __DIR__.'/portal-correo.php';
 require __DIR__.'/auth.php';

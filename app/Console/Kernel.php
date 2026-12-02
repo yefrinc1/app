@@ -12,7 +12,14 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        $schedule->command('queue:work --queue=default --stop-when-empty --tries=5 --timeout=120')
+            ->everyMinute()
+            ->withoutOverlapping(5);
+
+        $schedule->command('caja:cerrar-automaticamente')
+            ->dailyAt('00:05')
+            ->timezone('America/Bogota')
+            ->withoutOverlapping(30);
     }
 
     /**
