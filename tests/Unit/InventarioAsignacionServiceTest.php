@@ -24,9 +24,9 @@ class InventarioAsignacionServiceTest extends TestCase
                 ],
             ],
         ]);
-        $entrega = (new PedidoEntrega())->setRelation('anulacion', $anulacion);
-        $resolucion = (new PedidoAnulacionResolucion())->setRelation('entrega', $entrega);
-        $detalle = (new PedidoDetalle())->setRelation('resolucionReemplazo', $resolucion);
+        $entrega = (new PedidoEntrega)->setRelation('anulacion', $anulacion);
+        $resolucion = (new PedidoAnulacionResolucion)->setRelation('entrega', $entrega);
+        $detalle = (new PedidoDetalle)->setRelation('resolucionReemplazo', $resolucion);
 
         $servicio = new InventarioAsignacionService(
             $this->createStub(PedidoTotalesService::class),

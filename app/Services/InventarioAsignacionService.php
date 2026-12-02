@@ -10,8 +10,8 @@ use App\Models\PedidoDetalle;
 use App\Models\PedidoEntrega;
 use App\Models\PedidoHistorial;
 use App\Models\Ventas;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class InventarioAsignacionService
@@ -20,8 +20,7 @@ class InventarioAsignacionService
         private PedidoTotalesService $totales,
         private ResumenMensualService $resumen,
         private JumpsellerAgotadoService $jumpsellerAgotado,
-    ) {
-    }
+    ) {}
 
     public function generarDisponibles(Pedido $pedido, int $usuarioId): array
     {

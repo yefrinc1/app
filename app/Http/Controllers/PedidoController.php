@@ -9,8 +9,8 @@ use App\Models\Pedido;
 use App\Models\PedidoEntrega;
 use App\Models\PedidoHistorial;
 use App\Models\PedidoPago;
-use App\Services\PedidoTotalesService;
 use App\Services\ComprobantePagoService;
+use App\Services\PedidoTotalesService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,8 +25,7 @@ class PedidoController extends Controller
     public function __construct(
         private PedidoTotalesService $totales,
         private ComprobantePagoService $comprobantes
-    )
-    {
+    ) {
         $this->middleware('can:pedidos.ver')->only(['index', 'show']);
         $this->middleware('can:pedidos.crear')->only(['create', 'store']);
         $this->middleware('can:pedidos.cancelar')->only('cancelar');
@@ -118,68 +117,68 @@ class PedidoController extends Controller
                 $datos = $request->validated();
                 $cliente = $this->resolverCliente($datos);
 
-            $pedido = Pedido::create([
-                'cliente_id' => $cliente->id,
-                'canal_venta' => $datos['canal_venta'],
-                'moneda' => $datos['moneda'],
-                'descuento' => $datos['descuento'] ?? 0,
-                'estado' => 'pendiente',
-                'observaciones' => $datos['observaciones'] ?? null,
-                'creado_por' => $request->user()->id,
-            ]);
-
-            $pedido->update([
-                'codigo' => 'PED-'.$pedido->created_at->format('Ymd').'-'.str_pad((string) $pedido->id, 6, '0', STR_PAD_LEFT),
-            ]);
-
-            foreach ($datos['detalles'] as $detalle) {
-                $descuento = (float) ($detalle['descuento'] ?? 0);
-                $subtotal = max(0, ((float) $detalle['precio_unitario'] * (int) $detalle['cantidad']) - $descuento);
-
-                $pedido->detalles()->create([
-                    ...$detalle,
-                    'descuento' => $descuento,
-                    'subtotal' => $subtotal,
+                $pedido = Pedido::create([
+                    'cliente_id' => $cliente->id,
+                    'canal_venta' => $datos['canal_venta'],
+                    'moneda' => $datos['moneda'],
+                    'descuento' => $datos['descuento'] ?? 0,
                     'estado' => 'pendiente',
+                    'observaciones' => $datos['observaciones'] ?? null,
+                    'creado_por' => $request->user()->id,
                 ]);
-            }
 
-            foreach ($datos['pagos'] ?? [] as $indice => $pago) {
-                $archivo = $request->file("pagos.{$indice}.comprobante");
-                [$referenciaNormalizada, $comprobanteHash] = $this->comprobantes->validarUnico(
-                    $pago['referencia'] ?? null,
-                    $archivo,
-                    "pagos.{$indice}.referencia",
-                    "pagos.{$indice}.comprobante"
-                );
-                $path = $this->guardarComprobante($request, "pagos.{$indice}.comprobante", $pedido->id);
-                if ($path) {
-                    $pathsGuardados[] = $path;
+                $pedido->update([
+                    'codigo' => 'PED-'.$pedido->created_at->format('Ymd').'-'.str_pad((string) $pedido->id, 6, '0', STR_PAD_LEFT),
+                ]);
+
+                foreach ($datos['detalles'] as $detalle) {
+                    $descuento = (float) ($detalle['descuento'] ?? 0);
+                    $subtotal = max(0, ((float) $detalle['precio_unitario'] * (int) $detalle['cantidad']) - $descuento);
+
+                    $pedido->detalles()->create([
+                        ...$detalle,
+                        'descuento' => $descuento,
+                        'subtotal' => $subtotal,
+                        'estado' => 'pendiente',
+                    ]);
                 }
 
-                PedidoPago::create([
-                    'pedido_id' => $pedido->id,
-                    'metodo_pago' => $pago['metodo_pago'],
-                    'valor_bruto' => $pago['valor_bruto'],
-                    'moneda' => $datos['moneda'],
-                    'fecha_pago' => $pago['fecha_pago'] ?? null,
-                    'referencia' => $pago['referencia'] ?? null,
-                    'referencia_normalizada' => $referenciaNormalizada,
-                    'comprobante_path' => $path,
-                    'comprobante_hash' => $comprobanteHash,
-                    'estado' => 'pendiente',
-                    'observaciones' => $pago['observaciones'] ?? null,
-                    'registrado_por' => $request->user()->id,
-                ]);
-            }
+                foreach ($datos['pagos'] ?? [] as $indice => $pago) {
+                    $archivo = $request->file("pagos.{$indice}.comprobante");
+                    [$referenciaNormalizada, $comprobanteHash] = $this->comprobantes->validarUnico(
+                        $pago['referencia'] ?? null,
+                        $archivo,
+                        "pagos.{$indice}.referencia",
+                        "pagos.{$indice}.comprobante"
+                    );
+                    $path = $this->guardarComprobante($request, "pagos.{$indice}.comprobante", $pedido->id);
+                    if ($path) {
+                        $pathsGuardados[] = $path;
+                    }
 
-            PedidoHistorial::create([
-                'pedido_id' => $pedido->id,
-                'usuario_id' => $request->user()->id,
-                'evento' => 'pedido_creado',
-                'descripcion' => "Se creó el pedido {$pedido->codigo}.",
-                'datos_nuevos' => ['cliente_id' => $cliente->id, 'detalles' => count($datos['detalles'])],
-            ]);
+                    PedidoPago::create([
+                        'pedido_id' => $pedido->id,
+                        'metodo_pago' => $pago['metodo_pago'],
+                        'valor_bruto' => $pago['valor_bruto'],
+                        'moneda' => $datos['moneda'],
+                        'fecha_pago' => $pago['fecha_pago'] ?? null,
+                        'referencia' => $pago['referencia'] ?? null,
+                        'referencia_normalizada' => $referenciaNormalizada,
+                        'comprobante_path' => $path,
+                        'comprobante_hash' => $comprobanteHash,
+                        'estado' => 'pendiente',
+                        'observaciones' => $pago['observaciones'] ?? null,
+                        'registrado_por' => $request->user()->id,
+                    ]);
+                }
+
+                PedidoHistorial::create([
+                    'pedido_id' => $pedido->id,
+                    'usuario_id' => $request->user()->id,
+                    'evento' => 'pedido_creado',
+                    'descripcion' => "Se creó el pedido {$pedido->codigo}.",
+                    'datos_nuevos' => ['cliente_id' => $cliente->id, 'detalles' => count($datos['detalles'])],
+                ]);
 
                 return $this->totales->recalcular($pedido);
             });
@@ -223,6 +222,9 @@ class PedidoController extends Controller
         }
 
         $pedido->load($relaciones);
+        $tieneInventarioGenerado = $pedido->detalles->contains(
+            fn ($detalle) => (int) $detalle->cantidad_generada > 0 || $detalle->entregas->isNotEmpty()
+        );
 
         // Estos permisos se entregan directamente a la pagina. De esta forma
         // el modulo no depende de que HandleInertiaRequests comparta
@@ -247,6 +249,7 @@ class PedidoController extends Controller
         return Inertia::render('Pedidos/Show', [
             'pedido' => $pedido,
             'permissions' => $permisos,
+            'puedeCambiarCliente' => $usuario->can('clientes.editar') && ! $tieneInventarioGenerado,
             'portalCliente' => [
                 'activo' => (bool) $pedido->cliente?->user_id,
                 'email_acceso' => $pedido->cliente?->cuentaPortal?->email,

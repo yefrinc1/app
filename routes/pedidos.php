@@ -4,9 +4,10 @@ use App\Http\Controllers\ClientePedidoController;
 use App\Http\Controllers\ClientePortalAccesoController;
 use App\Http\Controllers\InstalacionEvidenciaController;
 use App\Http\Controllers\PagoLiquidacionController;
-use App\Http\Controllers\PedidoController;
 use App\Http\Controllers\PedidoAnulacionController;
 use App\Http\Controllers\PedidoAnulacionResolucionController;
+use App\Http\Controllers\PedidoClienteController;
+use App\Http\Controllers\PedidoController;
 use App\Http\Controllers\PedidoEntregaController;
 use App\Http\Controllers\PedidoPagoController;
 use App\Http\Controllers\PedidoReembolsoController;
@@ -51,4 +52,7 @@ Route::patch('/pedidos/reembolsos/{reembolso}/rechazar', [PedidoReembolsoControl
 Route::patch('/pedidos/reembolsos/{reembolso}/relacionar-detalle', [PedidoReembolsoController::class, 'relacionarDetalle'])->name('pedidos.reembolsos.relacionar-detalle');
 
 Route::patch('/pedidos/{pedido}/cancelar', [PedidoController::class, 'cancelar'])->name('pedidos.cancelar');
+Route::get('/pedidos/clientes/buscar', [PedidoClienteController::class, 'buscar'])->name('pedidos.clientes.buscar');
+Route::post('/pedidos/{pedido}/cliente', [PedidoClienteController::class, 'store'])->name('pedidos.cliente.store');
+Route::patch('/pedidos/{pedido}/cliente', [PedidoClienteController::class, 'update'])->name('pedidos.cliente.update');
 Route::resource('/pedidos', PedidoController::class)->only(['index', 'create', 'store', 'show']);

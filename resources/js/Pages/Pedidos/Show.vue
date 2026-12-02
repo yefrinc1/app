@@ -12,7 +12,7 @@ import CambiarJuego from './Partials/CambiarJuego.vue';
 import EditarPago from './Partials/EditarPago.vue';
 import AnulacionesReembolsos from './Partials/AnulacionesReembolsos.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import { mensajeActivacionPortal, mensajeIngresoPortal } from '@/Utils/mensajesPortal';
@@ -22,13 +22,112 @@ import {
 } from '@/Utils/alertas';
 import FileInput from './Components/FileInput.vue';
 import FormSelect from './Components/FormSelect.vue';
+import FormTextarea from './Components/FormTextarea.vue';
 
 const props = defineProps({
     pedido: { type: Object, required: true },
     permissions: { type: Array, default: () => [] },
     portalCliente: { type: Object, default: () => ({ activo: false }) },
+    puedeCambiarCliente: { type: Boolean, default: false },
 });
 const can = (permiso) => props.permissions.includes(permiso);
+const clienteVisible = ref({ ...props.pedido.cliente });
+const cambiandoCliente = ref(false);
+const busquedaCliente = ref('');
+const clientesEncontrados = ref([]);
+const buscandoCliente = ref(false);
+const clienteSeleccionado = ref(null);
+const creandoCliente = ref(false);
+const cambioClienteForm = useForm({ cliente_id: null, cliente_actual_id: props.pedido.cliente_id });
+const nuevoClienteForm = useForm({ cliente_actual_id: props.pedido.cliente_id, nombre: '', codigo_pais: '57', telefono: '', usuario: '', email: '', notas: '' });
+let temporizadorCliente;
+const sinResultadosCliente = computed(() => !creandoCliente.value && !buscandoCliente.value && busquedaCliente.value.trim().length >= 2 && !clientesEncontrados.value.length && !clienteSeleccionado.value);
+
+watch(() => props.pedido.cliente, (cliente) => { clienteVisible.value = { ...cliente }; }, { deep: true });
+watch(busquedaCliente, (valor) => {
+    clearTimeout(temporizadorCliente);
+    clienteSeleccionado.value = null;
+    cambioClienteForm.cliente_id = null;
+    if (valor.trim().length < 2) { clientesEncontrados.value = []; buscandoCliente.value = false; return; }
+    buscandoCliente.value = true;
+    temporizadorCliente = setTimeout(async () => {
+        try {
+            const { data } = await axios.get(route('pedidos.clientes.buscar'), { params: { q: valor } });
+            clientesEncontrados.value = data.filter((cliente) => Number(cliente.id) !== Number(props.pedido.cliente_id));
+        } catch (_) {
+            clientesEncontrados.value = [];
+        } finally {
+            buscandoCliente.value = false;
+        }
+    }, 300);
+});
+const abrirCambioCliente = () => {
+    busquedaCliente.value = '';
+    clientesEncontrados.value = [];
+    clienteSeleccionado.value = null;
+    cambioClienteForm.reset();
+    cambioClienteForm.cliente_actual_id = props.pedido.cliente_id;
+    cambioClienteForm.clearErrors();
+    nuevoClienteForm.reset();
+    nuevoClienteForm.cliente_actual_id = props.pedido.cliente_id;
+    nuevoClienteForm.clearErrors();
+    creandoCliente.value = false;
+    cambiandoCliente.value = true;
+};
+const seleccionarCliente = (cliente) => {
+    clienteSeleccionado.value = cliente;
+    cambioClienteForm.cliente_id = cliente.id;
+    clientesEncontrados.value = [];
+};
+const guardarCambioCliente = async () => {
+    if (!clienteSeleccionado.value) return;
+    const confirmado = await confirmarOperacion({
+        titulo: '¿Cambiar el cliente del pedido?',
+        texto: `El pedido dejará de pertenecer a ${clienteVisible.value?.nombre || 'este cliente'} y quedará asociado a ${clienteSeleccionado.value.nombre || clienteSeleccionado.value.usuario || clienteSeleccionado.value.telefono}.`,
+        confirmButtonText: 'Sí, cambiar cliente',
+    });
+    if (!confirmado) return;
+    cambioClienteForm.patch(route('pedidos.cliente.update', props.pedido.id), {
+        preserveScroll: true,
+        onStart: () => mostrarCarga('Cambiando cliente…', 'Actualizando el pedido y registrando el cambio.'),
+        onError: (errores) => mostrarErrores(errores, 'No se pudo cambiar el cliente'),
+        onSuccess: (page) => {
+            clienteVisible.value = { ...page.props.pedido.cliente };
+            cambiandoCliente.value = false;
+            mostrarRespuesta(page, 'Cliente cambiado correctamente.');
+        },
+    });
+};
+const abrirCreacionCliente = () => {
+    const texto = busquedaCliente.value.trim();
+    nuevoClienteForm.reset();
+    nuevoClienteForm.cliente_actual_id = props.pedido.cliente_id;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(texto)) nuevoClienteForm.email = texto;
+    else if (/^@/.test(texto)) nuevoClienteForm.usuario = texto.replace(/^@+/, '');
+    else if (/^\+?[\d\s().-]+$/.test(texto)) nuevoClienteForm.telefono = texto.replace(/\D/g, '');
+    else nuevoClienteForm.nombre = texto;
+    creandoCliente.value = true;
+    clienteSeleccionado.value = null;
+    clientesEncontrados.value = [];
+};
+const guardarNuevoCliente = async () => {
+    const confirmado = await confirmarOperacion({
+        titulo: '¿Crear y asignar este cliente?',
+        texto: 'Se creará una nueva ficha y el pedido quedará asociado a ella.',
+        confirmButtonText: 'Sí, crear y asignar',
+    });
+    if (!confirmado) return;
+    nuevoClienteForm.post(route('pedidos.cliente.store', props.pedido.id), {
+        preserveScroll: true,
+        onStart: () => mostrarCarga('Creando cliente…', 'Guardando la ficha y actualizando el pedido.'),
+        onError: (errores) => mostrarErrores(errores, 'No se pudo crear el cliente'),
+        onSuccess: (page) => {
+            clienteVisible.value = { ...page.props.pedido.cliente };
+            cambiandoCliente.value = false;
+            mostrarRespuesta(page, 'Cliente creado y asignado correctamente.');
+        },
+    });
+};
 const copiarTexto = async (texto) => {
     if (navigator.clipboard && window.isSecureContext) {
         try { await navigator.clipboard.writeText(texto); return; } catch (_) {}
@@ -218,7 +317,13 @@ const etiquetaEstado = (estado) => ({
                 </div>
 
                 <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-                    <div class="rounded-xl border border-gray-100 bg-white p-5 shadow"><p class="text-xs font-bold uppercase text-gray-500"><i class="fa-solid fa-user mr-2 text-blue-500"></i>Cliente</p><p class="mt-2 font-black">{{ pedido.cliente?.nombre || pedido.cliente?.usuario || pedido.cliente?.telefono }}</p><p class="text-sm text-gray-500">{{ pedido.cliente?.telefono }} · {{ pedido.cliente?.email }}</p></div>
+                    <div class="rounded-xl border border-gray-100 bg-white p-5 shadow">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0"><p class="text-xs font-bold uppercase text-gray-500"><i class="fa-solid fa-user mr-2 text-blue-500"></i>Cliente</p><p class="mt-2 truncate font-black">{{ clienteVisible?.nombre || clienteVisible?.usuario || clienteVisible?.telefono }}</p><p class="truncate text-sm text-gray-500">{{ clienteVisible?.telefono }} · {{ clienteVisible?.email }}</p></div>
+                            <button v-if="puedeCambiarCliente" type="button" class="shrink-0 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100" @click="abrirCambioCliente"><i class="fa-solid fa-user-group mr-1"></i>Cambiar</button>
+                        </div>
+                        <p v-if="can('clientes.editar') && !puedeCambiarCliente" class="mt-2 text-xs font-semibold text-amber-700"><i class="fa-solid fa-lock mr-1"></i>Bloqueado porque ya se generó inventario.</p>
+                    </div>
                     <div class="rounded-xl border border-gray-100 bg-white p-5 shadow"><p class="text-xs font-bold uppercase text-gray-500"><i class="fa-solid fa-receipt mr-2 text-red-500"></i>Total</p><p class="mt-2 text-2xl font-black">{{ dinero(pedido.total) }}</p><p class="text-sm text-gray-500">Canal: {{ pedido.canal_venta }}</p></div>
                     <div class="rounded-xl border border-green-100 bg-gradient-to-br from-white to-green-50 p-5 shadow"><p class="text-xs font-bold uppercase text-gray-500">Saldo pagado vigente</p><p class="mt-2 text-2xl font-black text-green-600">{{ dinero(pedido.total_pagado) }}</p><span class="rounded-lg px-2 py-1 text-xs font-bold" :class="color(pedido.estado_pago)">{{ pedido.estado_pago }}</span></div>
                     <div class="rounded-xl border border-red-100 bg-gradient-to-br from-white to-red-50 p-5 shadow"><p class="text-xs font-bold uppercase text-gray-500">Saldo pendiente</p><p class="mt-2 text-2xl font-black text-red-600">{{ dinero(pedido.saldo_pendiente) }}</p><span class="rounded-lg px-2 py-1 text-xs font-bold" :class="color(pedido.estado_entrega)">Entrega {{ pedido.estado_entrega }}</span></div>
@@ -275,6 +380,53 @@ const etiquetaEstado = (estado) => ({
                     <div class="mt-5 grid min-w-0 gap-4 md:grid-cols-2"><div class="min-w-0"><InputLabel for="liq-bruto" value="Valor bruto" /><TextInput id="liq-bruto" v-model="liquidacionForm.valor_bruto" type="number" required class="mt-1 block w-full" /></div><div class="min-w-0"><InputLabel for="liq-comision" value="Comisión" /><TextInput id="liq-comision" v-model="liquidacionForm.comision" type="number" min="0" class="mt-1 block w-full" /></div><div class="min-w-0"><InputLabel for="liq-retencion" value="Retención/impuestos" /><TextInput id="liq-retencion" v-model="liquidacionForm.retencion" type="number" min="0" class="mt-1 block w-full" /></div><div class="min-w-0"><InputLabel for="liq-descuentos" value="Otros descuentos" /><TextInput id="liq-descuentos" v-model="liquidacionForm.otros_descuentos" type="number" min="0" class="mt-1 block w-full" /></div><div class="min-w-0"><InputLabel for="liq-fecha" value="Fecha" /><TextInput id="liq-fecha" v-model="liquidacionForm.fecha_liquidacion" type="date" required class="mt-1 block w-full" /></div><FileInput id="liq-comprobante" label="Segundo comprobante" :file-name="liquidacionForm.comprobante?.name" @change="liquidacionForm.comprobante = $event.target.files[0] ?? null" /></div>
                     <div class="mt-5 flex items-center justify-between rounded-xl bg-green-50 p-4"><span class="font-bold text-green-800">Valor neto recibido</span><strong class="text-xl text-green-700">{{ dinero(netoLiquidacion) }}</strong></div>
                     <PrimaryButton class="mt-5 w-full justify-center py-3" :disabled="liquidacionForm.processing"><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar liquidación</PrimaryButton>
+                </form>
+            </Modal>
+            <Modal :show="cambiandoCliente" max-width="2xl" @close="!cambioClienteForm.processing && (cambiandoCliente = false)">
+                <form class="min-w-0 overflow-hidden p-6" @submit.prevent="creandoCliente ? guardarNuevoCliente() : guardarCambioCliente()">
+                    <div class="mb-5 flex items-start justify-between gap-4 border-b border-gray-100 pb-4">
+                        <div><h2 class="text-lg font-black text-gray-900"><i class="fa-solid fa-user-group mr-2 text-blue-600"></i>Cambiar cliente del pedido</h2><p class="mt-1 text-sm text-gray-500">Busca el cliente correcto. Solo puedes hacer este cambio antes de generar inventario.</p></div>
+                        <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100" @click="cambiandoCliente = false"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                        <p class="text-xs font-bold uppercase text-gray-500">Cliente actual</p>
+                        <p class="mt-1 font-black text-gray-900">{{ clienteVisible?.nombre || clienteVisible?.usuario || clienteVisible?.telefono }}</p>
+                        <p class="text-sm text-gray-500">{{ clienteVisible?.telefono }} · {{ clienteVisible?.email || clienteVisible?.usuario }}</p>
+                    </div>
+                    <div v-if="!creandoCliente" class="relative mt-5">
+                        <InputLabel for="cambiar-cliente-buscar" value="Buscar nuevo cliente" />
+                        <TextInput id="cambiar-cliente-buscar" v-model="busquedaCliente" class="mt-1 block w-full" placeholder="Nombre, teléfono, Instagram o correo..." autocomplete="off" />
+                        <p v-if="buscandoCliente" class="mt-2 text-sm font-semibold text-gray-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Buscando...</p>
+                        <div v-if="clientesEncontrados.length" class="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-lg">
+                            <button v-for="cliente in clientesEncontrados" :key="cliente.id" type="button" class="block w-full border-b p-3 text-left text-sm transition hover:bg-blue-50" @click="seleccionarCliente(cliente)"><span class="block font-bold text-gray-900"><i class="fa-solid fa-user mr-2 text-blue-500"></i>{{ cliente.nombre || cliente.usuario || cliente.telefono }}</span><span class="mt-1 block text-gray-500">{{ cliente.telefono }} · {{ cliente.email || cliente.usuario }}</span></button>
+                        </div>
+                        <div v-if="sinResultadosCliente" class="mt-4 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-4">
+                            <p class="text-sm font-semibold text-amber-900">No encontramos un cliente con “{{ busquedaCliente }}”.</p>
+                            <PrimaryButton type="button" class="mt-3 w-full justify-center sm:w-auto" @click="abrirCreacionCliente"><i class="fa-solid fa-user-plus mr-2"></i>Crear nuevo cliente</PrimaryButton>
+                        </div>
+                    </div>
+                    <div v-if="clienteSeleccionado" class="mt-5 rounded-xl border border-green-200 bg-green-50 p-4">
+                        <p class="text-xs font-bold uppercase text-green-700"><i class="fa-solid fa-circle-check mr-1"></i>Nuevo cliente seleccionado</p>
+                        <p class="mt-1 font-black text-green-900">{{ clienteSeleccionado.nombre || clienteSeleccionado.usuario || clienteSeleccionado.telefono }}</p>
+                        <p class="text-sm text-green-700">{{ clienteSeleccionado.telefono }} · {{ clienteSeleccionado.email || clienteSeleccionado.usuario }}</p>
+                    </div>
+                    <div v-if="creandoCliente" class="mt-5">
+                        <div class="mb-4 flex items-center justify-between"><div><p class="font-black text-gray-900"><i class="fa-solid fa-user-plus mr-2 text-green-600"></i>Nuevo cliente</p><p class="text-sm text-gray-500">Registra sus datos y se asignará al pedido inmediatamente.</p></div><SecondaryButton type="button" @click="creandoCliente = false"><i class="fa-solid fa-arrow-left mr-2"></i>Volver a buscar</SecondaryButton></div>
+                        <div class="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
+                            <div><InputLabel for="nuevo-cliente-nombre" value="Nombre" /><TextInput id="nuevo-cliente-nombre" v-model="nuevoClienteForm.nombre" class="mt-1 block w-full" /><InputError class="mt-2" :message="nuevoClienteForm.errors.nombre" /></div>
+                            <div class="min-w-0"><InputLabel for="nuevo-cliente-telefono" value="Teléfono" /><div class="mt-1 grid min-w-0 grid-cols-[80px_minmax(0,1fr)]"><TextInput id="nuevo-cliente-pais" v-model="nuevoClienteForm.codigo_pais" class="block w-full rounded-r-none text-center" maxlength="5" placeholder="57" /><TextInput id="nuevo-cliente-telefono" v-model="nuevoClienteForm.telefono" class="block w-full rounded-l-none" placeholder="3001234567" /></div><InputError class="mt-2" :message="nuevoClienteForm.errors.codigo_pais || nuevoClienteForm.errors.telefono" /></div>
+                            <div><InputLabel for="nuevo-cliente-instagram" value="Instagram" /><TextInput id="nuevo-cliente-instagram" v-model="nuevoClienteForm.usuario" class="mt-1 block w-full" placeholder="@usuario" /><InputError class="mt-2" :message="nuevoClienteForm.errors.usuario" /></div>
+                            <div><InputLabel for="nuevo-cliente-email" value="Correo" /><TextInput id="nuevo-cliente-email" v-model="nuevoClienteForm.email" type="email" class="mt-1 block w-full" /><InputError class="mt-2" :message="nuevoClienteForm.errors.email" /></div>
+                            <FormTextarea id="nuevo-cliente-notas" v-model="nuevoClienteForm.notas" label="Notas" class="md:col-span-2" :error="nuevoClienteForm.errors.notas" />
+                        </div>
+                    </div>
+                    <InputError v-if="!creandoCliente" class="mt-2" :message="cambioClienteForm.errors.cliente_id || cambioClienteForm.errors.cliente_actual_id || cambioClienteForm.errors.cliente" />
+                    <InputError v-else class="mt-2" :message="nuevoClienteForm.errors.cliente_actual_id || nuevoClienteForm.errors.cliente" />
+                    <div class="mt-6 flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end">
+                        <SecondaryButton type="button" class="w-full justify-center sm:w-auto" :disabled="cambioClienteForm.processing || nuevoClienteForm.processing" @click="cambiandoCliente = false">Cancelar</SecondaryButton>
+                        <PrimaryButton v-if="!creandoCliente" class="w-full justify-center sm:w-auto" :disabled="!clienteSeleccionado || cambioClienteForm.processing"><i class="fa-solid fa-right-left mr-2"></i>{{ cambioClienteForm.processing ? 'Cambiando…' : 'Cambiar cliente' }}</PrimaryButton>
+                        <PrimaryButton v-else class="w-full justify-center sm:w-auto" :disabled="nuevoClienteForm.processing"><i class="fa-solid fa-user-plus mr-2"></i>{{ nuevoClienteForm.processing ? 'Creando…' : 'Crear y asignar' }}</PrimaryButton>
+                    </div>
                 </form>
             </Modal>
         </template>
