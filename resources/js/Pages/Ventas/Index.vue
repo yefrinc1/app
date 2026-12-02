@@ -33,6 +33,10 @@ const puedeEliminarVenta = computed(() => {
     return permissions.value.includes('ventas.eliminar')
 })
 
+const puedeConsultarCorreos = computed(() => {
+    return permissions.value.includes('correos.juegos')
+})
+
 const swalWithTailwind = Swal.mixin({
     buttonsStyling: true
 });
@@ -439,7 +443,17 @@ const claseMedioPago = (medioPago) => {
                                                 <div class="flex items-center gap-2 text-sm text-gray-800">
                                                     <i class="fa-solid fa-envelope text-blue-500"></i>
 
-                                                    <span class="truncate">
+                                                    <Link
+                                                        v-if="puedeConsultarCorreos"
+                                                        :href="route('correo-juegos.index', { search: venta.correo_juego.correo })"
+                                                        class="inline-flex min-w-0 items-center gap-1 font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
+                                                        :title="`Consultar la cuenta ${venta.correo_juego.correo}`"
+                                                    >
+                                                        <span class="truncate">{{ venta.correo_juego.correo }}</span>
+                                                        <i class="fa-solid fa-arrow-up-right-from-square shrink-0 text-[10px]"></i>
+                                                    </Link>
+
+                                                    <span v-else class="truncate">
                                                         {{ venta.correo_juego.correo }}
                                                     </span>
                                                 </div>

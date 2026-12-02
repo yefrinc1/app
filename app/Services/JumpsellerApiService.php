@@ -7,15 +7,19 @@ use GuzzleHttp\Client;
 class JumpsellerApiService
 {
     protected $client;
+
     protected $ofertaCategoriaId;
 
     public function __construct()
     {
         $this->client = new Client([
             'base_uri' => 'https://api.jumpseller.com/v1/',
-            'auth' => [env('JUMPSELLER_API_LOGIN'), env('JUMPSELLER_API_TOKEN')],
+            'auth' => [
+                config('services.jumpseller.api_login'),
+                config('services.jumpseller.api_token'),
+            ],
         ]);
-        $this->ofertaCategoriaId = env('JUMPSELLER_OFERTAS_CATEGORY_ID');
+        $this->ofertaCategoriaId = config('services.jumpseller.offers_category_id');
     }
 
     public function getProductoAll($limit = 50, $page = 1)
@@ -25,21 +29,24 @@ class JumpsellerApiService
             'page' => $page,
         ];
 
-        $response = $this->client->get("products.json",  [
-            'query' => $query
+        $response = $this->client->get('products.json', [
+            'query' => $query,
         ]);
+
         return json_decode($response->getBody(), true);
     }
 
     public function getProudctoAllCount()
     {
-        $response = $this->client->get("products/count.json");
+        $response = $this->client->get('products/count.json');
+
         return json_decode($response->getBody(), true);
     }
 
     public function getProductoId($productId)
     {
         $response = $this->client->get("products/{$productId}.json");
+
         return json_decode($response->getBody(), true);
     }
 
@@ -51,28 +58,32 @@ class JumpsellerApiService
         ];
 
         $response = $this->client->get("products/category/{$this->ofertaCategoriaId}.json", [
-            'query' => $query
+            'query' => $query,
         ]);
+
         return json_decode($response->getBody(), true);
     }
 
     public function getProductosOfertaCount()
     {
         $response = $this->client->get("products/category/{$this->ofertaCategoriaId}/count.json");
+
         return json_decode($response->getBody(), true);
     }
 
     public function updateProducto($productId, array $data)
     {
         $response = $this->client->put("products/{$productId}.json", [
-            'json' => $data
+            'json' => $data,
         ]);
+
         return json_decode($response->getBody(), true);
     }
 
     public function deleteProductoOptionValue($productId, $optionId, $valueId)
     {
         $response = $this->client->delete("products/{$productId}/options/{$optionId}/values/{$valueId}.json");
+
         return json_decode($response->getBody(), true);
     }
 
@@ -85,15 +96,17 @@ class JumpsellerApiService
             'page' => $page,
         ];
 
-        $response = $this->client->get("products/search.json", [
-            'query' => $params
+        $response = $this->client->get('products/search.json', [
+            'query' => $params,
         ]);
+
         return json_decode($response->getBody(), true);
     }
 
     public function getProductoOptionValues($productId, $optionId)
     {
         $response = $this->client->get("products/{$productId}/options/{$optionId}/values.json");
+
         return json_decode($response->getBody(), true);
     }
 }

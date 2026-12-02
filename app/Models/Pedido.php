@@ -10,8 +10,11 @@ class Pedido extends Model
     use HasFactory;
 
     public const ESTADOS = ['borrador', 'pendiente', 'en_proceso', 'completado', 'cancelado', 'reembolsado'];
+
     public const ESTADOS_PAGO = ['pendiente', 'parcial', 'pagado'];
+
     public const ESTADOS_FINANCIEROS = ['pendiente', 'pago_parcial', 'pagado', 'reembolso_parcial', 'reembolsado'];
+
     public const ESTADOS_ENTREGA = ['pendiente', 'parcial', 'completado'];
 
     protected $fillable = [
@@ -20,6 +23,7 @@ class Pedido extends Model
         'observaciones', 'creado_por', 'completado_por', 'completado_at',
         'cancelado_por', 'cancelado_at', 'motivo_cancelacion',
         'inventario_intentado_at', 'reembolsado_por', 'reembolsado_at',
+        'jumpseller_order_id', 'jumpseller_store_code',
     ];
 
     protected $casts = [

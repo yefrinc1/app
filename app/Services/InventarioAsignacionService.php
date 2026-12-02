@@ -11,6 +11,7 @@ use App\Models\PedidoEntrega;
 use App\Models\PedidoHistorial;
 use App\Models\Ventas;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 class InventarioAsignacionService
@@ -49,10 +50,11 @@ class InventarioAsignacionService
 
             $generadas = [];
             $pendientes = [];
+            $fechasResumen = [];
 
             foreach ($pedido->detalles as $detalleOriginal) {
                 $detalle = PedidoDetalle::query()
-                    ->with(['entregas', 'resolucionesOrigen'])
+                    ->with(['entregas', 'resolucionesOrigen', 'resolucionReemplazo.entrega.anulacion'])
                     ->lockForUpdate()
                     ->findOrFail($detalleOriginal->id);
 
@@ -92,6 +94,7 @@ class InventarioAsignacionService
                     [$correoJuego, $codigo, $licencia] = $seleccion;
 
                     $precioVenta = $this->calcularPrecioVenta($pedido, $detalle);
+                    $fechaVenta = $this->fechaVentaOriginalDelReemplazo($detalle) ?? now();
                     $metodos = $pedido->pagos
                         ->where('estado', 'aprobado')
                         ->pluck('metodo_pago')
@@ -111,7 +114,9 @@ class InventarioAsignacionService
                         'medio_pago' => mb_substr($metodos ?: 'Pedido', 0, 255),
                         'moneda' => $pedido->moneda,
                         'id_usuario' => $usuarioId,
+                        'created_at' => $fechaVenta,
                     ]);
+                    $fechasResumen[] = $fechaVenta;
 
                     if ($codigo) {
                         $codigo->update(['disponible' => 0]);
@@ -153,6 +158,7 @@ class InventarioAsignacionService
                         'precio_bruto' => $precioVenta['bruto'],
                         'deduccion_liquidacion' => $precioVenta['deduccion'],
                         'precio_neto' => $precioVenta['neto'],
+                        'fecha_venta' => $fechaVenta->toDateTimeString(),
                     ];
                 }
             }
@@ -171,7 +177,9 @@ class InventarioAsignacionService
             ]);
 
             if (count($generadas) > 0) {
-                $this->resumen->recalcular(now());
+                collect($fechasResumen)
+                    ->unique(fn (Carbon $fecha) => $fecha->format('Y-m'))
+                    ->each(fn (Carbon $fecha) => $this->resumen->recalcular($fecha));
             }
 
             return [
@@ -184,6 +192,24 @@ class InventarioAsignacionService
         $this->jumpsellerAgotado->sincronizarAgotados($resultado['generadas']);
 
         return $resultado;
+    }
+
+    private function fechaVentaOriginalDelReemplazo(PedidoDetalle $detalle): ?Carbon
+    {
+        $fecha = data_get(
+            $detalle->resolucionReemplazo?->entrega?->anulacion?->datos_inventario,
+            'venta_eliminada.created_at'
+        );
+
+        if (! $fecha) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($fecha);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function buscarCuentaYCodigo(PedidoDetalle $detalle): ?array

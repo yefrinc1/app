@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { Link, Head, useForm } from '@inertiajs/vue3';
+import { Link, Head, useForm, usePage } from '@inertiajs/vue3';
 import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import Swal from 'sweetalert2';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -14,6 +14,8 @@ const props = defineProps({
 
 const form = useForm({});
 const usarMadreForm = useForm({});
+const page = usePage();
+const puedeConsultarCorreos = computed(() => page.props.auth?.permissions?.includes('correos.juegos'));
 
 if (props.mensaje_correo_creado) {
     Swal.fire({
@@ -205,7 +207,16 @@ const formatearFecha = (fecha) => {
                                     <td class="px-4 py-3">
                                         <div class="flex flex-wrap items-center gap-2 font-medium text-gray-800">
                                             <i class="fa-solid fa-envelope text-red-400"></i>
-                                            <span class="break-all">{{ correo.correo }}</span>
+                                            <Link
+                                                v-if="puedeConsultarCorreos"
+                                                :href="route('correo-juegos.index', { search: correo.correo })"
+                                                class="inline-flex min-w-0 items-center gap-1 break-all text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
+                                                :title="`Consultar la cuenta ${correo.correo}`"
+                                            >
+                                                {{ correo.correo }}
+                                                <i class="fa-solid fa-arrow-up-right-from-square shrink-0 text-[10px]"></i>
+                                            </Link>
+                                            <span v-else class="break-all">{{ correo.correo }}</span>
                                             <span
                                                 v-if="correo.es_cuenta_madre"
                                                 class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900"

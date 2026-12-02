@@ -1,6 +1,6 @@
 <script setup>
 import { defineProps } from "vue";
-import { Link, Head, router, useForm } from "@inertiajs/vue3";
+import { Link, Head, router, useForm, usePage } from "@inertiajs/vue3";
 import Modal from '@/Components/Modal.vue';
 import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import Swal from 'sweetalert2';
@@ -13,6 +13,8 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import JuegoCatalogoInput from '@/Components/JuegoCatalogoInput.vue';
+import axios from 'axios';
+import { copiarTexto } from '@/Utils/portapapeles';
 
 const confirmingCorreoEditar = ref(false);
 const correoInput = ref(null);
@@ -63,6 +65,9 @@ const saldoMadreDisponible = ref(0);
 const correoMadreNombre = ref('');
 const codigosGuardados = ref(0);
 const consolasJuego = ref({ ps4: true, ps5: true });
+const generandoCodigoMadre = ref(null);
+const page = usePage();
+const puedeGenerarCodigos = computed(() => page.props.auth?.permissions?.includes('codigos.generar'));
 
 const aplicarConsolas = (juego) => {
     const consola = String(juego?.consola || '').toUpperCase();
@@ -176,6 +181,86 @@ const eliminarCorreo = (id) => {
     });
 };
 
+const generarCodigoJuego = async (correo) => {
+    if (!correo.correo) {
+        await Swal.fire({
+            title: 'No se encontró el correo del juego',
+            text: 'No fue posible identificar la cuenta para generar el código.',
+            icon: 'error',
+        });
+        return;
+    }
+
+    const confirmacion = await Swal.fire({
+        title: `¿Generar código de ${correo.juego || 'este juego'}?`,
+        text: `${correo.correo}. El código quedará marcado como utilizado.`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, generar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#7e22ce',
+        reverseButtons: true,
+    });
+    if (!confirmacion.isConfirmed) return;
+
+    generandoCodigoMadre.value = correo.id;
+    try {
+        const { data } = await axios.get(route('codigo-generar-disponible'), {
+            params: { correo: correo.correo },
+        });
+
+        if (!data || Object.keys(data).length === 0) {
+            await Swal.fire({
+                title: 'No hay códigos registrados',
+                text: `${correo.juego || 'Este juego'} no tiene códigos de verificación cargados para ${correo.correo}.`,
+                icon: 'warning',
+                confirmButtonColor: '#7e22ce',
+            });
+            return;
+        }
+
+        if (data.mensaje) {
+            await Swal.fire({
+                title: 'No hay códigos disponibles',
+                text: data.mensaje,
+                icon: 'warning',
+                confirmButtonColor: '#7e22ce',
+            });
+            return;
+        }
+
+        const resultado = await Swal.fire({
+            title: 'Código de verificación',
+            text: `${data.codigo}${data.ultimo_codigo ? '\nEste era el último código disponible.' : ''}`,
+            icon: data.ultimo_codigo ? 'warning' : 'success',
+            showCancelButton: true,
+            confirmButtonText: '<i class="fa-solid fa-copy mr-2"></i>Copiar código',
+            cancelButtonText: 'Cerrar',
+            confirmButtonColor: '#7e22ce',
+        });
+
+        if (resultado.isConfirmed) {
+            await copiarTexto(data.codigo);
+            await Swal.fire({
+                title: 'Código copiado',
+                icon: 'success',
+                timer: 1300,
+                showConfirmButton: false,
+            });
+        }
+    } catch (error) {
+        await Swal.fire({
+            title: 'No se pudo generar el código',
+            text: error.response?.status === 403
+                ? 'No tienes permiso para generar códigos de verificación.'
+                : 'Ocurrió un error al consultar los códigos. Intenta nuevamente.',
+            icon: 'error',
+        });
+    } finally {
+        generandoCodigoMadre.value = null;
+    }
+};
+
 const formatearFecha = (fecha) => {
   if (!fecha) return "";
   return new Intl.DateTimeFormat("es-CO", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(fecha));
@@ -260,9 +345,28 @@ const formatearFecha = (fecha) => {
                                                 <span>{{ correo.contrasena }}</span>
                                             </div>
 
-                                            <div class="flex items-center gap-2 text-sm text-purple-700 mt-1">
-                                                <i class="fa-solid fa-link text-purple-500"></i>
-                                                <span>Madre #{{ correo.id_correo_madre }}</span>
+                                            <div v-if="correo.id_correo_madre" class="mt-1.5 flex items-start gap-2 text-sm text-purple-700">
+                                                <i class="fa-solid fa-link mt-1 text-purple-500"></i>
+                                                <div class="flex flex-col items-start gap-1">
+                                                    <Link
+                                                        :href="route('correo-madre.show', correo.id_correo_madre)"
+                                                        class="font-bold underline decoration-purple-300 underline-offset-2 hover:text-purple-900"
+                                                        :title="`Ver Madre #${correo.id_correo_madre} y sus hijos`"
+                                                    >
+                                                        Madre #{{ correo.id_correo_madre }}
+                                                    </Link>
+                                                    <button
+                                                        v-if="puedeGenerarCodigos"
+                                                        type="button"
+                                                        class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-purple-200 bg-purple-50 text-purple-700 transition hover:bg-purple-100 disabled:cursor-wait disabled:opacity-60"
+                                                        :disabled="generandoCodigoMadre === correo.id"
+                                                        :title="`Generar código de verificación de ${correo.juego || correo.correo}`"
+                                                        :aria-label="`Generar código de verificación de ${correo.juego || correo.correo}`"
+                                                        @click="generarCodigoJuego(correo)"
+                                                    >
+                                                        <i :class="generandoCodigoMadre === correo.id ? 'fa-spinner fa-spin' : 'fa-key'" class="fa-solid"></i>
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
                                     </td>

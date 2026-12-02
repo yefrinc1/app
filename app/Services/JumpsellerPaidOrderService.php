@@ -1,0 +1,288 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Cliente;
+use App\Models\JumpsellerWebhookEvent;
+use App\Models\Pedido;
+use App\Models\PedidoHistorial;
+use App\Models\PedidoPago;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+class JumpsellerPaidOrderService
+{
+    public function __construct(
+        private readonly JumpsellerApiService $jumpseller,
+        private readonly PedidoTotalesService $totales,
+    ) {}
+
+    public function process(JumpsellerWebhookEvent $event): Pedido
+    {
+        $order = $event->payload['order'] ?? null;
+
+        if (! is_array($order) || (int) ($order['id'] ?? 0) !== (int) $event->external_order_id) {
+            throw new RuntimeException('El evento no contiene un pedido válido.');
+        }
+
+        $systemUser = User::find(config('services.jumpseller.system_user_id'));
+        if (! $systemUser) {
+            throw new RuntimeException('JUMPSELLER_SYSTEM_USER_ID no corresponde a un usuario existente.');
+        }
+
+        $details = $this->mapDetails($order['products'] ?? []);
+        $detailsSubtotal = round(array_sum(array_column($details, 'subtotal')), 2);
+        $externalTotal = $this->money($order['total'] ?? null, 'total del pedido');
+
+        if ($externalTotal > $detailsSubtotal + 0.01) {
+            throw new RuntimeException(
+                'El total de Jumpseller es mayor al valor de los productos. Revise impuestos o costos de envío.'
+            );
+        }
+
+        $orderDiscount = max(0, round($detailsSubtotal - $externalTotal, 2));
+        $currency = Str::upper((string) ($order['currency'] ?? 'COP'));
+        if (! preg_match('/^[A-Z]{3}$/', $currency)) {
+            throw new RuntimeException('La moneda recibida desde Jumpseller no es válida.');
+        }
+
+        return DB::transaction(function () use (
+            $event, $order, $details, $orderDiscount, $externalTotal, $currency, $systemUser
+        ) {
+            $existing = Pedido::query()
+                ->where('jumpseller_store_code', $event->store_code)
+                ->where('jumpseller_order_id', $event->external_order_id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                $event->update([
+                    'status' => 'processed',
+                    'pedido_id' => $existing->id,
+                    'processed_at' => now(),
+                    'error' => null,
+                ]);
+
+                return $existing;
+            }
+
+            $client = $this->resolveClient($order);
+            $orderDate = $this->date($order['created_at'] ?? null);
+
+            $pedido = Pedido::create([
+                'cliente_id' => $client->id,
+                'canal_venta' => 'jumpseller',
+                'jumpseller_order_id' => $event->external_order_id,
+                'jumpseller_store_code' => $event->store_code,
+                'moneda' => $currency,
+                'descuento' => $orderDiscount,
+                'estado' => 'pendiente',
+                'observaciones' => 'Creado automáticamente desde el pedido #'.$event->external_order_id.' de Jumpseller.',
+                'creado_por' => $systemUser->id,
+            ]);
+
+            $pedido->forceFill(['created_at' => $orderDate])->saveQuietly();
+            $pedido->update([
+                'codigo' => 'PED-'.$orderDate->format('Ymd').'-'.str_pad((string) $pedido->id, 6, '0', STR_PAD_LEFT),
+            ]);
+
+            foreach ($details as $detail) {
+                $pedido->detalles()->create($detail);
+            }
+
+            $reference = 'JS-'.$event->store_code.'-'.$event->external_order_id;
+            PedidoPago::create([
+                'pedido_id' => $pedido->id,
+                'metodo_pago' => (string) ($order['payment_method_name'] ?? 'Jumpseller'),
+                'valor_bruto' => $externalTotal,
+                'moneda' => $currency,
+                'fecha_pago' => $this->date($order['updated_at'] ?? $order['created_at'] ?? null),
+                'referencia' => $reference,
+                'referencia_normalizada' => preg_replace('/[^A-Z0-9]/', '', Str::upper($reference)),
+                'estado' => 'aprobado',
+                'observaciones' => 'Pago confirmado por el webhook order_paid de Jumpseller.',
+                'registrado_por' => $systemUser->id,
+                'aprobado_por' => $systemUser->id,
+                'aprobado_at' => now(),
+            ]);
+
+            PedidoHistorial::create([
+                'pedido_id' => $pedido->id,
+                'usuario_id' => $systemUser->id,
+                'evento' => 'pedido_creado_jumpseller',
+                'descripcion' => "Se creó automáticamente el pedido {$pedido->codigo} desde Jumpseller.",
+                'datos_nuevos' => [
+                    'jumpseller_order_id' => $event->external_order_id,
+                    'store_code' => $event->store_code,
+                    'detalles' => count($details),
+                    'total' => $externalTotal,
+                ],
+            ]);
+
+            $pedido = $this->totales->recalcular($pedido);
+
+            $event->update([
+                'status' => 'processed',
+                'pedido_id' => $pedido->id,
+                'processed_at' => now(),
+                'error' => null,
+            ]);
+
+            return $pedido;
+        });
+    }
+
+    private function mapDetails(mixed $products): array
+    {
+        if (! is_array($products) || $products === []) {
+            throw new RuntimeException('El pedido de Jumpseller no contiene productos.');
+        }
+
+        $details = [];
+        foreach ($products as $line) {
+            $productId = (int) ($line['id'] ?? $line['product_id'] ?? 0);
+            $variantId = (int) ($line['variant_id'] ?? 0);
+            $quantity = (int) ($line['qty'] ?? $line['quantity'] ?? 0);
+
+            if ($productId < 1 || $variantId < 1 || $quantity < 1) {
+                throw new RuntimeException('Uno de los productos del pedido no tiene producto, variante o cantidad válida.');
+            }
+
+            $response = $this->jumpseller->getProductoId($productId);
+            $product = $response['product'] ?? null;
+            if (! is_array($product)) {
+                throw new RuntimeException("No se pudo consultar el producto {$productId} en Jumpseller.");
+            }
+
+            $variant = collect($product['variants'] ?? [])->first(
+                fn ($candidate) => (int) ($candidate['id'] ?? 0) === $variantId
+            );
+            if (! is_array($variant)) {
+                throw new RuntimeException("La variante {$variantId} no pertenece al producto {$productId}.");
+            }
+
+            [$accountType, $console] = $this->mapVariant($variant, $variantId);
+            $unitPrice = $this->money($line['price'] ?? $variant['price'] ?? null, "precio de la variante {$variantId}");
+            $subtotal = round($unitPrice * $quantity, 2);
+
+            $details[] = [
+                'juego' => trim((string) ($product['name'] ?? $line['name'] ?? '')),
+                'tipo_cuenta' => $accountType,
+                'consola' => $console,
+                'cantidad' => $quantity,
+                'precio_unitario' => $unitPrice,
+                'descuento' => 0,
+                'subtotal' => $subtotal,
+                'estado' => 'pendiente',
+                'observaciones' => "Producto Jumpseller {$productId}, variante {$variantId}.",
+            ];
+
+            if ($details[array_key_last($details)]['juego'] === '') {
+                throw new RuntimeException("El producto {$productId} no tiene nombre.");
+            }
+        }
+
+        return $details;
+    }
+
+    private function mapVariant(array $variant, int $variantId): array
+    {
+        $ids = config('services.jumpseller.options');
+        foreach (['account', 'primary', 'secondary', 'console', 'ps4', 'ps5'] as $key) {
+            if (empty($ids[$key])) {
+                throw new RuntimeException("Falta configurar la opción de Jumpseller: {$key}.");
+            }
+        }
+
+        $account = null;
+        $console = null;
+        foreach ($variant['options'] ?? [] as $option) {
+            if ((string) ($option['product_option_id'] ?? '') === (string) $ids['account']) {
+                $account = (string) ($option['product_option_value_id'] ?? '');
+            }
+            if ((string) ($option['product_option_id'] ?? '') === (string) $ids['console']) {
+                $console = (string) ($option['product_option_value_id'] ?? '');
+            }
+        }
+
+        $accountType = match ($account) {
+            (string) $ids['primary'] => 'Primaria',
+            (string) $ids['secondary'] => 'Secundaria',
+            default => null,
+        };
+        $consoleName = match ($console) {
+            (string) $ids['ps4'] => 'PS4',
+            (string) $ids['ps5'] => 'PS5',
+            default => null,
+        };
+
+        if (! $accountType || ! $consoleName) {
+            throw new RuntimeException("La variante {$variantId} no tiene tipo de cuenta y consola reconocibles.");
+        }
+
+        return [$accountType, $consoleName];
+    }
+
+    private function resolveClient(array $order): Cliente
+    {
+        $customer = is_array($order['customer'] ?? null) ? $order['customer'] : [];
+        $billing = is_array($order['billing_address'] ?? null) ? $order['billing_address'] : [];
+        $email = mb_strtolower(trim((string) ($customer['email'] ?? $billing['email'] ?? '')));
+        $phone = preg_replace('/\D+/', '', (string) ($customer['phone'] ?? $billing['phone'] ?? '')) ?: null;
+        $firstName = trim((string) ($customer['name'] ?? $billing['name'] ?? ''));
+        $lastName = trim((string) ($customer['surname'] ?? $billing['surname'] ?? ''));
+        $name = trim($firstName.' '.$lastName) ?: 'Cliente Jumpseller';
+
+        $query = Cliente::withTrashed();
+        if ($email !== '') {
+            $query->where('email', $email);
+        } elseif ($phone) {
+            $query->where('telefono', $phone);
+        } else {
+            $query = null;
+        }
+
+        $client = $query?->first();
+        if ($client) {
+            if ($client->trashed()) {
+                $client->restore();
+            }
+
+            $client->fill([
+                'nombre' => $client->nombre ?: $name,
+                'telefono' => $client->telefono ?: $phone,
+                'email' => $client->email ?: ($email ?: null),
+            ])->save();
+
+            return $client;
+        }
+
+        return Cliente::create([
+            'nombre' => $name,
+            'telefono' => $phone,
+            'email' => $email ?: null,
+            'notas' => 'Creado automáticamente desde Jumpseller.',
+        ]);
+    }
+
+    private function money(mixed $value, string $field): float
+    {
+        if (! is_numeric($value) || (float) $value < 0) {
+            throw new RuntimeException("El {$field} no es válido.");
+        }
+
+        return round((float) $value, 2);
+    }
+
+    private function date(mixed $value): Carbon
+    {
+        try {
+            return $value ? Carbon::parse($value) : now();
+        } catch (\Throwable) {
+            return now();
+        }
+    }
+}
