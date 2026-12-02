@@ -6,9 +6,10 @@ import { defineProps } from "vue";
 import TextInput from '@/Components/TextInput.vue';
 import { Link, useForm, Head } from '@inertiajs/vue3';
 import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, watch } from 'vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import JuegoCatalogoInput from '@/Components/JuegoCatalogoInput.vue';
+import Checkbox from '@/Components/Checkbox.vue';
 
 const props = defineProps({
     correosMadres: Array,
@@ -26,7 +27,16 @@ const form = useForm({
     primaria_ps4: 0,
     primaria_ps5: 0,
     secundaria: 0,
+    disponible: true,
 });
+
+watch(
+    () => [form.primaria_ps4, form.primaria_ps5, form.secundaria],
+    ([ps4, ps5, secundaria]) => {
+        form.disponible = !(Number(ps4) === 2 && Number(ps5) === 2 && Number(secundaria) === 1);
+    },
+    { immediate: true },
+);
 
 const selectedOptionMadre = ref("");
 const selectedOption = ref("");
@@ -297,6 +307,10 @@ const guardar = () => {
                                 <div v-if="consolasJuego.ps5"><InputLabel for="crear_primaria_ps5" value="Primaria PS5" /><TextInput id="crear_primaria_ps5" v-model="form.primaria_ps5" type="number" min="0" max="2" class="mt-1 block w-full" required /><InputError :message="form.errors.primaria_ps5" class="mt-2" /></div>
                                 <div><InputLabel for="crear_secundaria" value="Secundaria" /><TextInput id="crear_secundaria" v-model="form.secundaria" type="number" min="0" max="1" class="mt-1 block w-full" required /><InputError :message="form.errors.secundaria" class="mt-2" /></div>
                             </div>
+                            <label class="mt-4 flex items-center">
+                                <Checkbox v-model:checked="form.disponible" disabled />
+                                <span class="ms-2 text-sm text-gray-600">Correo disponible</span>
+                            </label>
                         </div>
 
                         <div>

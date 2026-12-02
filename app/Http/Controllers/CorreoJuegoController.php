@@ -24,7 +24,7 @@ class CorreoJuegoController extends Controller
     public function index(Request $request)
     {
         // Obtén el término de búsqueda
-        $search = $request->get('search', ''); // Si no hay búsqueda, se usa una cadena vacía por defecto
+        $search = trim((string) $request->get('search', '')); // Si no hay búsqueda, se usa una cadena vacía por defecto
         $mensaje_correo_creado = $request->get('mensaje_correo_creado', '');
         $icon_mensaje = $request->get('icon_mensaje', '');
     
@@ -44,7 +44,7 @@ class CorreoJuegoController extends Controller
         ->orderBy('disponible', 'desc') // Ordena por 'disponible'
         ->latest() // Ordena por fecha
         ->paginate(10)
-        ->appends($request->query());
+        ->appends(['search' => $search]);
     
         return Inertia::render('CorreoJuego/Index', [
             'correos' => $correos,
@@ -113,8 +113,6 @@ class CorreoJuegoController extends Controller
             'correo' => $validatedData['correo'],
         ]);
 
-        $correoJuegoDisponible = $primariaPs4 + $primariaPs5 + $validatedData['secundaria'] >= 5;
-
         $correoJuego = CorreoJuego::create([
             'correo' => $correoGlobal->correo,
             'contrasena' => $validatedData['contrasena'],
@@ -124,7 +122,7 @@ class CorreoJuegoController extends Controller
             'primaria_ps4' => $primariaPs4,
             'primaria_ps5' => $primariaPs5,
             'secundaria' => $validatedData['secundaria'],
-            'disponible' => $correoJuegoDisponible ? 0 : 1,
+            'disponible' => $this->correoDisponible($primariaPs4, $primariaPs5, (int) $validatedData['secundaria']),
         ]);
 
         $correoGlobal->update(['disponible' => 0]);
@@ -197,6 +195,7 @@ class CorreoJuegoController extends Controller
             'primaria_ps4' => $primariaPs4,
             'primaria_ps5' => $primariaPs5,
             'secundaria' => $validatedData['secundaria'],
+            'disponible' => $this->correoDisponible($primariaPs4, $primariaPs5, (int) $validatedData['secundaria']),
         ]);
 
         $notificacionExiste = Notificaciones::where('juego', $request->juego)
@@ -273,7 +272,7 @@ class CorreoJuegoController extends Controller
                 'juego' => $request->juego,
                 'precio_usd' => $request->precio_usd,
                 'precio_cop' => $precioCOP,
-                'disponible' => $request->disponible ? 1 : 0,
+                'disponible' => $this->correoDisponible($primariaPs4, $primariaPs5, (int) $validatedData['secundaria']),
                 'primaria_ps4' => $primariaPs4,
                 'primaria_ps5' => $primariaPs5,
                 'secundaria' => $validatedData['secundaria'],
@@ -293,7 +292,7 @@ class CorreoJuegoController extends Controller
                 'contrasena' => $request->contrasena,
                 'fecha_nacimiento' => $request->fecha_nacimiento,
                 'juego' => $request->juego,
-                'disponible' => $request->disponible ? 1 : 0,
+                'disponible' => $this->correoDisponible($primariaPs4, $primariaPs5, (int) $validatedData['secundaria']),
                 'primaria_ps4' => $primariaPs4,
                 'primaria_ps5' => $primariaPs5,
                 'secundaria' => $validatedData['secundaria'],
@@ -371,6 +370,11 @@ class CorreoJuegoController extends Controller
         return [$primariaPs4, $primariaPs5];
     }
 
+    private function correoDisponible(int $primariaPs4, int $primariaPs5, int $secundaria): int
+    {
+        return $primariaPs4 === 2 && $primariaPs5 === 2 && $secundaria === 1 ? 0 : 1;
+    }
+
     public function destroy(string $id)
     {
         $correoJuego = CorreoJuego::findOrFail($id);
@@ -407,18 +411,25 @@ class CorreoJuegoController extends Controller
     {
         $filtros = array_merge([
             'search' => '',
+            'alcance' => 'disponibles',
             'disponibilidad' => '',
             'orden' => 'recientes',
         ], $request->validate([
             'search' => ['nullable', 'string', 'max:150'],
+            'alcance' => ['nullable', 'in:disponibles,todas'],
             'disponibilidad' => ['nullable', 'in:con_cupos,sin_cupos,ps4,ps5,secundaria'],
             'orden' => ['nullable', 'in:recientes,antiguos,juego,costo'],
         ]));
         $filtros['search'] = trim((string) $filtros['search']);
+        $filtros['alcance'] = $filtros['alcance'] ?: 'disponibles';
 
         $base = CorreoJuego::query()
-            ->where('disponible', 1)
             ->where('es_cuenta_madre', 0)
+            ->when($filtros['alcance'] === 'disponibles', fn ($query) => $query->where(function ($subquery) {
+                $subquery->where('primaria_ps4', '<', 2)
+                    ->orWhere('primaria_ps5', '<', 2)
+                    ->orWhere('secundaria', 0);
+            }))
             ->when($filtros['search'] !== '', fn ($query) => $query->where('juego', 'like', "%{$filtros['search']}%"))
             ->when($filtros['disponibilidad'] === 'con_cupos', fn ($query) => $query->where(function ($subquery) {
                 $subquery->where('primaria_ps4', '<', 2)->orWhere('primaria_ps5', '<', 2)->orWhere('secundaria', 0);

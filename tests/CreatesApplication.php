@@ -16,6 +16,15 @@ trait CreatesApplication
 
         $app->make(Kernel::class)->bootstrap();
 
+        $connection = $app['config']->get('database.default');
+        $database = (string) $app['config']->get("database.connections.{$connection}.database");
+
+        if (! str_ends_with($database, '_testing')) {
+            throw new \RuntimeException(
+                "Pruebas detenidas: la base configurada [{$database}] no es una base aislada de testing."
+            );
+        }
+
         return $app;
     }
 }

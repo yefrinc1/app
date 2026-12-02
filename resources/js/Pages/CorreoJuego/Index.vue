@@ -1,10 +1,10 @@
 <script setup>
 import { defineProps } from "vue";
-import { Link, Head, useForm } from "@inertiajs/vue3";
+import { Link, Head, router, useForm } from "@inertiajs/vue3";
 import Modal from '@/Components/Modal.vue';
 import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import Swal from 'sweetalert2';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import TextInput from '@/Components/TextInput.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import InputError from '@/Components/InputError.vue';
@@ -39,7 +39,14 @@ const form = useForm({
     secundaria: '',
 });
 
-searchQuery.value = props.search;
+watch(
+    () => [form.primaria_ps4, form.primaria_ps5, form.secundaria],
+    ([ps4, ps5, secundaria]) => {
+        form.disponible = !(Number(ps4) === 2 && Number(ps5) === 2 && Number(secundaria) === 1);
+    },
+);
+
+searchQuery.value = props.search ?? '';
 
 const swalWithTailwind = Swal.mixin({
     buttonsStyling: true
@@ -99,8 +106,12 @@ const saldoInsuficiente = computed(() => {
 
 // Función para realizar la búsqueda
 const buscarCorreo = () => {
-    form.get(route('correo-juegos.index', { search: searchQuery.value }), {
+    router.get(route('correo-juegos.index'), {
+        search: searchQuery.value.trim(),
+    }, {
+        preserveState: true,
         preserveScroll: true,
+        replace: true,
     });
 };
 
@@ -184,12 +195,12 @@ const formatearFecha = (fecha) => {
                 <section>
                     <!-- Filtro de búsqueda -->
                     <div class="flex justify-between items-center mb-4">
-                        <div class="flex space-x-4 w-3/6">
+                        <form class="flex space-x-4 w-3/6" @submit.prevent="buscarCorreo">
                             <TextInput v-model="searchQuery" type="text" placeholder="Buscar correo..." class="block w-full" />
-                            <PrimaryButton @click="buscarCorreo">
+                            <PrimaryButton type="submit">
                                 <i class="fa-solid fa-magnifying-glass"></i>
                             </PrimaryButton>
-                        </div>
+                        </form>
                         <Link :href="route('correo-juegos.create')">
                             <PrimaryButton>
                                 + Nuevo Correo Juego
@@ -527,7 +538,7 @@ const formatearFecha = (fecha) => {
 
                     <div class="block mt-6">
                         <label class="flex items-center">
-                            <Checkbox name="disponible" v-model:checked="form.disponible" />
+                            <Checkbox name="disponible" v-model:checked="form.disponible" disabled />
                             <span class="ms-2 text-sm text-gray-600">Correo disponible</span>
                         </label>
                     </div>

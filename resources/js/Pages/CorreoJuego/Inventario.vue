@@ -21,6 +21,7 @@ const props = defineProps({
 
 const form = reactive({
     search: props.filtros.search ?? '',
+    alcance: props.filtros.alcance ?? 'disponibles',
     disponibilidad: props.filtros.disponibilidad ?? '',
     orden: props.filtros.orden ?? 'recientes',
 });
@@ -40,7 +41,7 @@ const consultar = (inmediato = false) => {
     }), inmediato ? 0 : 350);
 };
 const limpiar = () => {
-    Object.assign(form, { search: '', disponibilidad: '', orden: 'recientes' });
+    Object.assign(form, { search: '', alcance: 'disponibles', disponibilidad: '', orden: 'recientes' });
     sugerencias.value = [];
     consultar(true);
 };
@@ -67,6 +68,12 @@ const seleccionarJuego = (juego) => {
     sugerencias.value = [];
     consultar(true);
 };
+const cambiarAlcance = () => {
+    if (form.alcance === 'disponibles' && form.disponibilidad === 'sin_cupos') {
+        form.disponibilidad = '';
+    }
+    consultar(true);
+};
 const alternarContrasena = (id) => {
     const nuevas = new Set(contrasenasVisibles.value);
     nuevas.has(id) ? nuevas.delete(id) : nuevas.add(id);
@@ -80,6 +87,7 @@ const copiar = async (texto, clave) => {
 const moneda = (valor) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(valor || 0));
 const totalCuposPrimarios = computed(() => props.resumen.cupos_primaria_ps4 + props.resumen.cupos_primaria_ps5);
 const filaDesde = computed(() => props.correos.from ?? 0);
+const mostrandoTodas = computed(() => form.alcance === 'todas');
 </script>
 
 <template>
@@ -101,7 +109,7 @@ const filaDesde = computed(() => props.correos.from ?? 0);
                             <Link :href="route('inventario.rotacion.index')" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-700 hover:bg-amber-100"><i class="fa-solid fa-rotate mr-2"></i>Rotación</Link>
                         </div>
                     </template>
-                    <form class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" @submit.prevent="consultar(true)">
+                    <form class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" @submit.prevent="consultar(true)">
                         <div class="relative">
                             <InputLabel for="inventario-juego" value="Videojuego" />
                             <TextInput id="inventario-juego" v-model="form.search" class="mt-1 block w-full" autocomplete="off" placeholder="Buscar título..." @input="buscarSugerencias" />
@@ -110,13 +118,16 @@ const filaDesde = computed(() => props.correos.from ?? 0);
                             </ul>
                             <span v-if="buscandoSugerencias" class="absolute right-3 top-10 text-gray-400"><i class="fa-solid fa-spinner fa-spin"></i></span>
                         </div>
+                        <FormSelect id="inventario-alcance" v-model="form.alcance" label="Cuentas a mostrar" icon="fa-solid fa-layer-group" @change="cambiarAlcance">
+                            <option value="disponibles">Disponibles</option><option value="todas">Todas las cuentas</option>
+                        </FormSelect>
                         <FormSelect id="inventario-disponibilidad" v-model="form.disponibilidad" label="Disponibilidad" icon="fa-solid fa-box-open" @change="consultar(true)">
-                            <option value="">Todas las cuentas</option><option value="con_cupos">Con algún cupo</option><option value="ps4">Con primaria PS4</option><option value="ps5">Con primaria PS5</option><option value="secundaria">Con secundaria</option><option value="sin_cupos">Sin cupos libres</option>
+                            <option value="">Cualquier disponibilidad</option><option value="con_cupos">Con algún cupo</option><option value="ps4">Con primaria PS4</option><option value="ps5">Con primaria PS5</option><option value="secundaria">Con secundaria</option><option v-if="mostrandoTodas" value="sin_cupos">Sin cupos libres</option>
                         </FormSelect>
                         <FormSelect id="inventario-orden" v-model="form.orden" label="Ordenar por" icon="fa-solid fa-arrow-down-wide-short" @change="consultar(true)">
                             <option value="recientes">Más recientes</option><option value="antiguos">Más antiguas</option><option value="juego">Nombre del juego</option><option value="costo">Mayor costo</option>
                         </FormSelect>
-                        <div class="flex flex-col gap-3 sm:flex-row lg:col-span-3">
+                        <div class="flex flex-col gap-3 sm:col-span-2 sm:flex-row xl:col-span-4">
                             <PrimaryButton type="submit" class="w-full justify-center sm:w-auto"><i class="fa-solid fa-magnifying-glass mr-2"></i>Consultar</PrimaryButton>
                             <SecondaryButton type="button" class="w-full justify-center sm:w-auto" @click="limpiar"><i class="fa-solid fa-eraser mr-2"></i>Limpiar</SecondaryButton>
                         </div>
@@ -124,13 +135,13 @@ const filaDesde = computed(() => props.correos.from ?? 0);
                 </SectionCard>
 
                 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <article class="rounded-xl border border-gray-100 bg-white p-5 shadow"><p class="text-sm text-gray-500">Cuentas disponibles</p><p class="mt-1 text-2xl font-black text-gray-900">{{ resumen.cuentas }}</p><p class="mt-1 text-xs text-gray-400">{{ resumen.juegos }} títulos diferentes</p></article>
+                    <article class="rounded-xl border border-gray-100 bg-white p-5 shadow"><p class="text-sm text-gray-500">{{ mostrandoTodas ? 'Cuentas encontradas' : 'Cuentas disponibles' }}</p><p class="mt-1 text-2xl font-black text-gray-900">{{ resumen.cuentas }}</p><p class="mt-1 text-xs text-gray-400">{{ resumen.juegos }} títulos diferentes</p></article>
                     <article class="rounded-xl border border-blue-100 bg-blue-50 p-5"><p class="text-sm font-semibold text-blue-700">Cupos primarios</p><p class="mt-1 text-2xl font-black text-blue-900">{{ totalCuposPrimarios }}</p><p class="mt-1 text-xs text-blue-600">PS4 {{ resumen.cupos_primaria_ps4 }} · PS5 {{ resumen.cupos_primaria_ps5 }}</p></article>
                     <article class="rounded-xl border border-green-100 bg-green-50 p-5"><p class="text-sm font-semibold text-green-700">Cupos secundarios</p><p class="mt-1 text-2xl font-black text-green-900">{{ resumen.cupos_secundaria }}</p><p class="mt-1 text-xs text-green-600">Cuentas con secundaria libre</p></article>
                     <article class="rounded-xl border border-amber-100 bg-amber-50 p-5"><p class="text-sm font-semibold text-amber-700">Valor del inventario</p><p class="mt-1 text-2xl font-black text-amber-900">{{ moneda(resumen.valor_inventario) }}</p><p class="mt-1 text-xs text-amber-600">Según el costo registrado</p></article>
                 </section>
 
-                <SectionCard title="Cuentas del inventario" :description="`${correos.total} cuentas coinciden con los filtros aplicados.`" icon="fa-solid fa-boxes-stacked text-red-500">
+                <SectionCard title="Cuentas del inventario" :description="mostrandoTodas ? `${correos.total} cuentas en total coinciden con los filtros, tengan o no cupos.` : `${correos.total} cuentas con al menos un cupo coinciden con los filtros.`" icon="fa-solid fa-boxes-stacked text-red-500">
                     <div class="overflow-x-auto rounded-xl border border-gray-200">
                         <table class="min-w-[1050px] w-full text-sm">
                             <thead class="bg-gray-100 text-left text-xs uppercase tracking-wide text-gray-600"><tr>

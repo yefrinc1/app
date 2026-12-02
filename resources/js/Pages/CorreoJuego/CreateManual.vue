@@ -7,8 +7,9 @@ import TextInput from '@/Components/TextInput.vue';
 import { useForm, Head } from '@inertiajs/vue3';
 import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import JuegoCatalogoInput from '@/Components/JuegoCatalogoInput.vue';
+import Checkbox from '@/Components/Checkbox.vue';
 import Swal from 'sweetalert2';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 
 const props = defineProps({
     correosMadres: Array,
@@ -24,7 +25,16 @@ const form = useForm({
     primaria_ps4: 0,
     primaria_ps5: 0,
     secundaria: 0,
+    disponible: true,
 });
+
+watch(
+    () => [form.primaria_ps4, form.primaria_ps5, form.secundaria],
+    ([ps4, ps5, secundaria]) => {
+        form.disponible = !(Number(ps4) === 2 && Number(ps5) === 2 && Number(secundaria) === 1);
+    },
+    { immediate: true },
+);
 const consolasJuego = ref({ ps4: true, ps5: true });
 const aplicarConsolas = (juego) => {
     const consola = String(juego?.consola || '').toUpperCase();
@@ -254,6 +264,11 @@ const submitForm = () => {
                                         <span>{{ form.secundaria }}</span>
                                     </div>
                                 </div>
+
+                                <label class="mt-4 flex items-center">
+                                    <Checkbox v-model:checked="form.disponible" disabled />
+                                    <span class="ms-2 text-sm text-gray-600">Correo disponible</span>
+                                </label>
                             </div>
 
                             <!-- Códigos -->
