@@ -90,7 +90,9 @@ class CodigoVerificacionController extends Controller
             }
         }
 
-        return redirect()->back();
+        return redirect()
+            ->route('notificaciones.index')
+            ->with('success', 'Códigos creados correctamente.');
     }
 
     public function destroy(string $id)

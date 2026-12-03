@@ -20,6 +20,7 @@ use App\Http\Controllers\PortalClienteController;
 use App\Http\Controllers\PortalCodigoController;
 use App\Http\Controllers\PortalGarantiaController;
 use App\Http\Controllers\PresupuestoController;
+use App\Http\Controllers\ProductosJumpsellerActividadController;
 use App\Http\Controllers\ProductosJumpsellerController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RotacionInventarioController;
@@ -82,6 +83,7 @@ Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function ()
     Route::post('/correo-juegos/creacion-completa', [CorreoCreacionCompletaController::class, 'store'])->name('correo-juegos.creacion-completa.store');
     Route::resource('/correo-juegos', CorreoJuegoController::class);
     Route::get('/ventas/comprobar-existencia-juego', [VentasController::class, 'comprobarExistenciaJuegoApi'])->name('ventas.comprobar-existencia-juego');
+    Route::get('/ventas/clientes/buscar', [VentasController::class, 'buscarCliente'])->name('ventas.clientes.buscar');
     Route::resource('/ventas', VentasController::class);
     Route::get('/buscar-juegos', [VentasController::class, 'buscarJuego'])->name('buscar-juegos');
     Route::resource('/notificaciones', NotificacionesController::class);
@@ -120,6 +122,8 @@ Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function ()
     Route::post('/productos-oferta-jumpseller/quitar-todas', [ProductosJumpsellerController::class, 'quitarTodasOfertas'])->name('productos-oferta-jumpseller.quitar-todas');
     Route::get('/productos-sincronizar', [ProductosJumpsellerController::class, 'sincronizarProductos'])->name('productos-sincronizar');
     Route::patch('/productos-sincronizar', [ProductosJumpsellerController::class, 'sincronizarProductosUpdate'])->name('productos-sincronizar.update');
+    Route::get('/productos-jumpseller/actividad', [ProductosJumpsellerActividadController::class, 'index'])->name('productos-jumpseller.actividad');
+    Route::patch('/productos-jumpseller/desactivar', [ProductosJumpsellerActividadController::class, 'desactivar'])->name('productos-jumpseller.desactivar');
 
     require __DIR__.'/pedidos.php';
 });

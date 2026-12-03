@@ -40,4 +40,19 @@ class CorreoJuego extends Model
     {
         return $this->hasMany(CodigoVerificacion::class, 'id_correo_juego');
     }
+
+    public function consultaCodigosAplicables()
+    {
+        if (! $this->exists) {
+            return CodigoVerificacion::query()->whereRaw('1 = 0');
+        }
+
+        return CodigoVerificacion::query()->where(function ($query) {
+            $query->where('id_correo_juego', $this->id);
+
+            if ($this->es_cuenta_madre && $this->id_correo_madre) {
+                $query->orWhere('id_correo_madre', $this->id_correo_madre);
+            }
+        });
+    }
 }

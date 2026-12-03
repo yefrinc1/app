@@ -5,23 +5,26 @@ namespace App\Services;
 use App\Models\CorreoJuego;
 use App\Models\Notificaciones;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 class JumpsellerAgotadoService
 {
-    public function __construct(private JumpsellerApiService $jumpseller)
-    {
-    }
+    public function __construct(private JumpsellerApiService $jumpseller) {}
 
     /**
      * Si ya no hay inventario para esa consola y licencia, actualiza Jumpseller.
      * Primaria en oferta: no se toca, para que la preventa/oferta siga visible.
      * Primaria sin oferta: quita el precio de oferta y deja el precio regular.
-     * Secundaria: elimina siempre la opción, tenga o no oferta.
+     * Secundaria: elimina la opción solo cuando no queda inventario en ninguna consola.
      */
     public function sincronizarSiAgotado(string $juego, string $tipoCuenta, string $consola): void
     {
-        if ($this->existeInventario($tipoCuenta, $consola, $juego)) {
+        $hayInventario = $tipoCuenta === 'Secundaria'
+            ? $this->existeInventarioSecundaria($juego)
+            : $this->existeInventario($tipoCuenta, $consola, $juego);
+
+        if ($hayInventario) {
             return;
         }
 
@@ -90,6 +93,19 @@ class JumpsellerAgotadoService
         }
 
         return false;
+    }
+
+    private function existeInventarioSecundaria(string $juego): bool
+    {
+        return CorreoJuego::query()
+            ->where('juego', $juego)
+            ->where('secundaria', 0)
+            ->where('disponible', 1)
+            ->where(function ($query) {
+                $query->where('primaria_ps4', 2)
+                    ->orWhere('primaria_ps5', 2);
+            })
+            ->exists();
     }
 
     private function actualizarProductoAgotado(string $juego, string $tipoCuenta, string $consola): void
@@ -221,10 +237,14 @@ class JumpsellerAgotadoService
 
     private function productoEnOferta(array $producto): bool
     {
-        $categoriaOferta = env('JUMPSELLER_OFERTAS_CATEGORY_ID');
+        $categoriaOferta = config('services.jumpseller.offers_category_id');
 
         if (! $categoriaOferta) {
-            return false;
+            throw new RuntimeException('No está configurada la categoría de ofertas; por seguridad no se modificó ningún precio.');
+        }
+
+        if (! array_key_exists('categories', $producto)) {
+            throw new RuntimeException('Jumpseller no devolvió las categorías del producto; por seguridad no se modificó ningún precio.');
         }
 
         foreach ($producto['categories'] ?? [] as $categoria) {
@@ -238,13 +258,15 @@ class JumpsellerAgotadoService
 
     private function idsOpciones(): array
     {
+        $opciones = config('services.jumpseller.options', []);
+
         return [
-            'cuenta' => env('JUMPSELLER_CUENTA_OPTION_ID'),
-            'primaria' => env('JUMPSELLER_PRIMARIA_OPTION_VALUE_ID'),
-            'secundaria' => env('JUMPSELLER_SECUNDARIA_OPTION_VALUE_ID'),
-            'consola' => env('JUMPSELLER_CONSOLA_OPTION_ID'),
-            'ps4' => env('JUMPSELLER_PS4_OPTION_VALUE_ID'),
-            'ps5' => env('JUMPSELLER_PS5_OPTION_VALUE_ID'),
+            'cuenta' => $opciones['account'] ?? null,
+            'primaria' => $opciones['primary'] ?? null,
+            'secundaria' => $opciones['secondary'] ?? null,
+            'consola' => $opciones['console'] ?? null,
+            'ps4' => $opciones['ps4'] ?? null,
+            'ps5' => $opciones['ps5'] ?? null,
         ];
     }
 

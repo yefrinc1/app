@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreVentaManualRequest;
 use App\Models\Cliente;
 use App\Models\CodigoVerificacion;
 use App\Models\CorreoJuego;
@@ -16,14 +17,13 @@ use Inertia\Inertia;
 
 class VentasController extends Controller
 {
-
     public function __construct()
     {
         $this->middleware('can:ventas.ver')
             ->only(['index', 'show']);
 
         $this->middleware('can:ventas.crear')
-            ->only(['create', 'store']);
+            ->only(['create', 'store', 'buscarCliente']);
 
         $this->middleware('can:ventas.editar')
             ->only(['edit', 'update']);
@@ -39,13 +39,13 @@ class VentasController extends Controller
         $correo = $request->input('correo');
         $fecha = $request->input('fecha');
         $mensajeEdit = $request->input('mensaje_edit', '');
-    
+
         // Si no hay ningún filtro, no hacemos la consulta
-        if (!$juego && !$cliente && !$correo && !$fecha) {
+        if (! $juego && ! $cliente && ! $correo && ! $fecha) {
             $resultadoConsulta = Ventas::with('correoJuego')
-            ->orderByDesc('created_at')
-            ->limit(50)
-            ->get();
+                ->orderByDesc('created_at')
+                ->limit(50)
+                ->get();
         } else {
             $resultadoConsulta = Ventas::with('correoJuego')
                 ->when($juego, function ($query, $juego) {
@@ -77,7 +77,7 @@ class VentasController extends Controller
                 ->limit(50)
                 ->get();
         }
-    
+
         return Inertia::render('Ventas/Index', [
             'resultado_consulta' => $resultadoConsulta,
             'mensaje_edit' => $mensajeEdit,
@@ -88,101 +88,101 @@ class VentasController extends Controller
                 'fecha' => $fecha,
             ],
         ]);
-    }    
+    }
 
     public function create(Request $request)
     {
         $cuentaJuego = $request->input('cuenta_juego');
-        return Inertia::render('Ventas/Create', ["cuenta_juego" => $cuentaJuego]);
+
+        return Inertia::render('Ventas/Create', ['cuenta_juego' => $cuentaJuego]);
     }
 
-    public function store(Request $request, JumpsellerAgotadoService $jumpsellerAgotado)
+    public function store(StoreVentaManualRequest $request, JumpsellerAgotadoService $jumpsellerAgotado)
     {
         $cuentaJuego = [];
-        $licencia = "";
+        $licencia = '';
         $hoy = Carbon::today();
         $mesActual = $hoy->month;
         $anioActual = $hoy->year;
 
-        $cliente = $this->buscarOCrearCliente($request->cliente);
-
         if ($request->tipo_cuenta == 'Primaria') {
             if ($request->consola == 'PS4') {
-                $licencia = "primaria_ps4";
+                $licencia = 'primaria_ps4';
 
                 $correoJuego = CorreoJuego::where('juego', $request->juego)
-                ->where('primaria_ps4', '=', 1)
-                ->where('secundaria', '=', 0)
-                ->where('disponible', 1)
-                ->orderBy('secundaria')
-                ->orderBy('id')
-                ->first();
-
-                if ($correoJuego == null) {
-                    $correoJuego = CorreoJuego::where('juego', $request->juego)
-                    ->where('primaria_ps4', '<', 2)
+                    ->where('primaria_ps4', '=', 1)
+                    ->where('secundaria', '=', 0)
                     ->where('disponible', 1)
                     ->orderBy('secundaria')
                     ->orderBy('id')
                     ->first();
+
+                if ($correoJuego == null) {
+                    $correoJuego = CorreoJuego::where('juego', $request->juego)
+                        ->where('primaria_ps4', '<', 2)
+                        ->where('disponible', 1)
+                        ->orderBy('secundaria')
+                        ->orderBy('id')
+                        ->first();
                 }
-            } else if ($request->consola == 'PS5') {
-                $licencia = "primaria_ps5";
+            } elseif ($request->consola == 'PS5') {
+                $licencia = 'primaria_ps5';
 
                 $correoJuego = CorreoJuego::where('juego', $request->juego)
-                ->where('primaria_ps5', '=', 1)
-                ->where('secundaria', '=', 0)
-                ->where('disponible', 1)
-                ->orderBy('secundaria')
-                ->orderBy('id')
-                ->first();
-
-                if ($correoJuego == null) {
-                    $correoJuego = CorreoJuego::where('juego', $request->juego)
-                    ->where('primaria_ps5', '<', 2)
+                    ->where('primaria_ps5', '=', 1)
+                    ->where('secundaria', '=', 0)
                     ->where('disponible', 1)
                     ->orderBy('secundaria')
                     ->orderBy('id')
                     ->first();
+
+                if ($correoJuego == null) {
+                    $correoJuego = CorreoJuego::where('juego', $request->juego)
+                        ->where('primaria_ps5', '<', 2)
+                        ->where('disponible', 1)
+                        ->orderBy('secundaria')
+                        ->orderBy('id')
+                        ->first();
                 }
             }
-        } else if ($request->tipo_cuenta == 'Secundaria') {
-            $licencia = "secundaria";
+        } elseif ($request->tipo_cuenta == 'Secundaria') {
+            $licencia = 'secundaria';
             if ($request->consola == 'PS4') {
                 $correoJuego = CorreoJuego::where('juego', $request->juego)
-                ->where('primaria_ps4', '=', 2)
-                ->where('secundaria', '=', 0)
-                ->where('disponible', 1)
-                ->orderBy('id')
-                ->first();
-            } else if ($request->consola == 'PS5') {
+                    ->where('primaria_ps4', '=', 2)
+                    ->where('secundaria', '=', 0)
+                    ->where('disponible', 1)
+                    ->orderBy('id')
+                    ->first();
+            } elseif ($request->consola == 'PS5') {
                 $correoJuego = CorreoJuego::where('juego', $request->juego)
-                ->where('primaria_ps5', '=', 2)
-                ->where('secundaria', '=', 0)
-                ->where('disponible', 1)
-                ->orderBy('id')
-                ->first();
+                    ->where('primaria_ps5', '=', 2)
+                    ->where('secundaria', '=', 0)
+                    ->where('disponible', 1)
+                    ->orderBy('id')
+                    ->first();
             }
         }
 
         if ($correoJuego != null) {
             $codigoArrayOficial = [];
 
-            $codigoVerificacion = CodigoVerificacion::where('id_correo_juego', $correoJuego->id)
-            ->where('disponible', 1)
-            ->get();
+            $codigoVerificacion = $correoJuego->consultaCodigosAplicables()
+                ->where('disponible', 1)
+                ->get();
 
             if ($codigoVerificacion->isEmpty()) {
+                $cliente = $this->resolverClienteVenta($request->validated());
                 Ventas::create([
                     'cliente_id' => $cliente->id,
                     'id_correo_juego' => $correoJuego->id,
-                    'cliente' => $request->cliente,
+                    'cliente' => $this->etiquetaCliente($cliente),
                     'tipo_cuenta' => $request->tipo_cuenta,
                     'consola' => $request->consola,
                     'precio' => $request->precio,
                     'medio_pago' => $request->medio_pago,
                     'moneda' => $request->moneda,
-                    'id_usuario' => $request->id_usuario,
+                    'id_usuario' => $request->user()->id,
                 ]);
 
                 $disponibilidadAhora = $correoJuego->$licencia + 1;
@@ -191,45 +191,46 @@ class VentasController extends Controller
                 $cuentaDisponible = $correoJuego->primaria_ps4 + $correoJuego->primaria_ps5 + $correoJuego->secundaria >= 5;
 
                 if ($cuentaDisponible == true) {
-                    $correoJuego->update(["disponible" => 0]);
+                    $correoJuego->update(['disponible' => 0]);
                 }
 
                 $jumpsellerAgotado->sincronizarSiAgotado($request->juego, $request->tipo_cuenta, $request->consola);
 
-                $cuentaJuego["resultado"] = true;
-                $cuentaJuego["ultimo_codigo"] = false;
-                $cuentaJuego["juego"] = $correoJuego->juego;
-                $cuentaJuego["tipo_cuenta"] = $request->tipo_cuenta;
-                $cuentaJuego["consola"] = $request->consola;
-                $cuentaJuego["correo"] = $correoJuego->correo;
-                $cuentaJuego["contrasena"] = $correoJuego->contrasena;
-                $cuentaJuego["codigo"] = "";
+                $cuentaJuego['resultado'] = true;
+                $cuentaJuego['ultimo_codigo'] = false;
+                $cuentaJuego['juego'] = $correoJuego->juego;
+                $cuentaJuego['tipo_cuenta'] = $request->tipo_cuenta;
+                $cuentaJuego['consola'] = $request->consola;
+                $cuentaJuego['correo'] = $correoJuego->correo;
+                $cuentaJuego['contrasena'] = $correoJuego->contrasena;
+                $cuentaJuego['codigo'] = '';
             } else {
                 $codigosLibres = 0;
                 foreach ($codigoVerificacion as $codigo) {
                     if ($codigo->respaldo == 0) {
                         $codigosLibres++;
-    
+
                         if (empty($codigoArrayOficial)) {
                             $codigoArrayOficial = $codigo;
                         }
                     }
                 }
-    
+
                 if ($codigosLibres > 0) {
+                    $cliente = $this->resolverClienteVenta($request->validated());
                     Ventas::create([
                         'cliente_id' => $cliente->id,
                         'id_correo_juego' => $correoJuego->id,
-                        'cliente' => $request->cliente,
+                        'cliente' => $this->etiquetaCliente($cliente),
                         'tipo_cuenta' => $request->tipo_cuenta,
                         'consola' => $request->consola,
                         'precio' => $request->precio,
                         'medio_pago' => $request->medio_pago,
                         'moneda' => $request->moneda,
-                        'id_usuario' => $request->id_usuario,
+                        'id_usuario' => $request->user()->id,
                     ]);
 
-                    $codigoArrayOficial->update(["disponible" => 0]);
+                    $codigoArrayOficial->update(['disponible' => 0]);
 
                     $disponibilidadAhora = $correoJuego->$licencia + 1;
                     $correoJuego->update([$licencia => $disponibilidadAhora]);
@@ -237,16 +238,16 @@ class VentasController extends Controller
                     $cuentaDisponible = $correoJuego->primaria_ps4 + $correoJuego->primaria_ps5 + $correoJuego->secundaria >= 5;
 
                     if ($cuentaDisponible == true) {
-                        $correoJuego->update(["disponible" => 0]);
+                        $correoJuego->update(['disponible' => 0]);
                     }
 
                     $jumpsellerAgotado->sincronizarSiAgotado($request->juego, $request->tipo_cuenta, $request->consola);
 
                     if ($codigosLibres == 1) {
                         $notificacionExiste = Notificaciones::where('id_correo_juego', $correoJuego->id)
-                        ->where('tipo', 'crear_codigos')
-                        ->where('mensaje', 'Se necesita crear codigos')
-                        ->first();
+                            ->where('tipo', 'crear_codigos')
+                            ->where('mensaje', 'Se necesita crear codigos')
+                            ->first();
 
                         if ($notificacionExiste == null) {
                             Notificaciones::create([
@@ -257,19 +258,19 @@ class VentasController extends Controller
                         }
                     }
 
-                    $cuentaJuego["resultado"] = true;
-                    $cuentaJuego["ultimo_codigo"] = $codigosLibres == 1;
-                    $cuentaJuego["codigo"] = $codigoArrayOficial->codigo;
-                    $cuentaJuego["juego"] = $correoJuego->juego;
-                    $cuentaJuego["tipo_cuenta"] = $request->tipo_cuenta;
-                    $cuentaJuego["consola"] = $request->consola;
-                    $cuentaJuego["correo"] = $correoJuego->correo;
-                    $cuentaJuego["contrasena"] = $correoJuego->contrasena;
+                    $cuentaJuego['resultado'] = true;
+                    $cuentaJuego['ultimo_codigo'] = $codigosLibres == 1;
+                    $cuentaJuego['codigo'] = $codigoArrayOficial->codigo;
+                    $cuentaJuego['juego'] = $correoJuego->juego;
+                    $cuentaJuego['tipo_cuenta'] = $request->tipo_cuenta;
+                    $cuentaJuego['consola'] = $request->consola;
+                    $cuentaJuego['correo'] = $correoJuego->correo;
+                    $cuentaJuego['contrasena'] = $correoJuego->contrasena;
                 } else {
                     $notificacionExiste = Notificaciones::where('id_correo_juego', $correoJuego->id)
-                    ->where('tipo', 'crear_codigos')
-                    ->where('mensaje', 'Se necesita crear codigos')
-                    ->first();
+                        ->where('tipo', 'crear_codigos')
+                        ->where('mensaje', 'Se necesita crear codigos')
+                        ->first();
 
                     if ($notificacionExiste == null) {
                         Notificaciones::create([
@@ -279,15 +280,15 @@ class VentasController extends Controller
                         ]);
                     }
 
-                    $cuentaJuego["mensaje"] = "Este correo: $correoJuego->correo Ya gasto todos los codigos por favor crear nuevos para poder generar la venta";
-                    $cuentaJuego["resultado"] = false;
+                    $cuentaJuego['mensaje'] = "Este correo: $correoJuego->correo Ya gasto todos los codigos por favor crear nuevos para poder generar la venta";
+                    $cuentaJuego['resultado'] = false;
                 }
             }
         } else {
             $notificacionExiste = Notificaciones::where('juego', $request->juego)
-            ->where('tipo', 'crear_juego')
-            ->where('mensaje', "Se necesita crear el juego en cuenta $request->tipo_cuenta para $request->consola")
-            ->first();
+                ->where('tipo', 'crear_juego')
+                ->where('mensaje', "Se necesita crear el juego en cuenta $request->tipo_cuenta para $request->consola")
+                ->first();
 
             if ($notificacionExiste == null) {
                 Notificaciones::create([
@@ -297,11 +298,11 @@ class VentasController extends Controller
                 ]);
             }
 
-            $cuentaJuego["mensaje"] = "Este juego en cuenta $request->tipo_cuenta para $request->consola no está disponible en nuestro inventario actualmente.";
-            $cuentaJuego["resultado"] = false;
+            $cuentaJuego['mensaje'] = "Este juego en cuenta $request->tipo_cuenta para $request->consola no está disponible en nuestro inventario actualmente.";
+            $cuentaJuego['resultado'] = false;
         }
 
-        if ($cuentaJuego["resultado"]) {
+        if ($cuentaJuego['resultado']) {
             $existePeriodo = ResumenMensual::where('periodo', $hoy->format('m/Y'))->get()->first();
 
             // Ventas del mes
@@ -335,7 +336,7 @@ class VentasController extends Controller
                     'egresos' => intval($sumaEgresosMes),
                     'utilidad_neta' => intval(($sumaIngresosMes + $movimientoIngresoMes) - $sumaEgresosMes),
                     'margen_ganancia' => round($margenGananciaMes, 2),
-                    'roi' => round($roiMes, 2)
+                    'roi' => round($roiMes, 2),
                 ]);
             } else {
                 ResumenMensual::create([
@@ -345,7 +346,7 @@ class VentasController extends Controller
                     'egresos' => intval($sumaEgresosMes),
                     'utilidad_neta' => intval(($sumaIngresosMes + $movimientoIngresoMes) - $sumaEgresosMes),
                     'margen_ganancia' => round($margenGananciaMes, 2),
-                    'roi' => round($roiMes, 2)
+                    'roi' => round($roiMes, 2),
                 ]);
             }
         }
@@ -356,7 +357,8 @@ class VentasController extends Controller
     public function edit(string $id)
     {
         $venta = Ventas::findOrFail($id);
-        return Inertia::render('Ventas/Edit', ["venta" => $venta]);
+
+        return Inertia::render('Ventas/Edit', ['venta' => $venta]);
     }
 
     public function update(Request $request, string $id)
@@ -377,7 +379,8 @@ class VentasController extends Controller
             'consola' => $validatedData['consola'],
         ]);
 
-        $mensajeEdit = "Se edito correctamente la venta";
+        $mensajeEdit = 'Se edito correctamente la venta';
+
         return redirect()->route('ventas.index', ['mensaje_edit' => $mensajeEdit]);
     }
 
@@ -389,11 +392,11 @@ class VentasController extends Controller
 
         $correoJuego = $this->comprobarExistenciaJuego($tipo_cuenta, $consola, $juego);
 
-        if (!$correoJuego) {
+        if (! $correoJuego) {
             $notificacionExiste = Notificaciones::where('juego', $juego)
-            ->where('tipo', 'crear_juego')
-            ->where('mensaje', "Se necesita crear el juego en cuenta $tipo_cuenta para $consola")
-            ->first();
+                ->where('tipo', 'crear_juego')
+                ->where('mensaje', "Se necesita crear el juego en cuenta $tipo_cuenta para $consola")
+                ->first();
 
             if ($notificacionExiste == null) {
                 Notificaciones::create([
@@ -410,18 +413,18 @@ class VentasController extends Controller
     public function comprobarExistenciaJuego($tipo_cuenta, $consola, $juego)
     {
         $correoJuego = null;
-        
+
         if ($tipo_cuenta == 'Primaria') {
-            $licencia = $consola == 'PS4' ? "primaria_ps4" : "primaria_ps5";
-            
+            $licencia = $consola == 'PS4' ? 'primaria_ps4' : 'primaria_ps5';
+
             $correoJuego = CorreoJuego::where('juego', $juego)
                 ->where($licencia, '<', 2)
                 ->where('disponible', 1)
                 ->orderBy('id')
                 ->first();
         } elseif ($tipo_cuenta == 'Secundaria') {
-            $licencia = "secundaria";
-            
+            $licencia = 'secundaria';
+
             $correoJuego = CorreoJuego::where('juego', $juego)
                 ->where($consola == 'PS4' ? 'primaria_ps4' : 'primaria_ps5', '=', 2)
                 ->where('secundaria', '=', 0)
@@ -429,58 +432,70 @@ class VentasController extends Controller
                 ->orderBy('id')
                 ->first();
         }
-    
+
         return $correoJuego;
-    }    
+    }
 
     public function buscarJuego(Request $request)
-    {   
+    {
         $query = $request->input('juego');
         $juegos = CorreoJuego::where('juego', 'like', "%{$query}%")
-        ->select('juego')
-        ->distinct()
-        ->limit(7)
-        ->get();
-    
+            ->select('juego')
+            ->distinct()
+            ->limit(7)
+            ->get();
+
         return response()->json($juegos);
+    }
+
+    public function buscarCliente(Request $request)
+    {
+        $request->validate(['q' => ['nullable', 'string', 'max:100']]);
+
+        return response()->json(
+            Cliente::query()
+                ->buscar($request->string('q')->toString())
+                ->latest('id')
+                ->limit(10)
+                ->get(['id', 'nombre', 'codigo_pais', 'telefono', 'usuario', 'email'])
+        );
     }
 
     public function destroy(string $id)
     {
         $venta = Ventas::findOrFail($id);
         $venta->delete();
+
         return redirect()->back();
     }
 
-    private function buscarOCrearCliente(string $cliente): Cliente
+    private function resolverClienteVenta(array $datos): Cliente
     {
-        $cliente = trim($cliente);
-
-        // Eliminar espacios, +, -, paréntesis, etc.
-        $soloNumeros = preg_replace('/\D/', '', $cliente);
-        $pareceTelefono = (bool) preg_match('/^\+?[0-9\s().-]+$/', $cliente);
-
-        // Solo es teléfono si el texto entero es un número, no un Instagram con dígitos.
-        if ($pareceTelefono && strlen($soloNumeros) >= 7 && strlen($soloNumeros) <= 15) {
-
-            $codigoPais = '57';
-            $telefono = $soloNumeros;
-
-            // Si tiene más de 10 dígitos, asumimos que incluye código de país
-            if (strlen($soloNumeros) > 10) {
-                $codigoPais = substr($soloNumeros, 0, strlen($soloNumeros) - 10);
-                $telefono = substr($soloNumeros, -10);
-            }
-
-            return Cliente::firstOrCreate([
-                'codigo_pais' => $codigoPais,
-                'telefono' => $telefono,
-            ]);
+        if (! empty($datos['cliente_id'])) {
+            return Cliente::findOrFail($datos['cliente_id']);
         }
 
-        // Si no es teléfono, se considera usuario de Instagram
-        return Cliente::firstOrCreate([
-            'usuario' => Cliente::normalizarUsuario($cliente),
-        ]);
+        $nuevo = $datos['cliente_nuevo'];
+        $identificadores = collect(['telefono', 'usuario', 'email'])
+            ->filter(fn ($campo) => filled($nuevo[$campo] ?? null));
+
+        $existente = $identificadores->isEmpty() ? null : Cliente::query()
+            ->where(function ($query) use ($nuevo, $identificadores) {
+                foreach ($identificadores as $campo) {
+                    $query->orWhere($campo, $nuevo[$campo]);
+                }
+            })
+            ->first();
+
+        return $existente ?: Cliente::create($nuevo);
+    }
+
+    private function etiquetaCliente(Cliente $cliente): string
+    {
+        return $cliente->nombre
+            ?: ($cliente->usuario ? '@'.$cliente->usuario : null)
+            ?: ($cliente->telefono ? '+'.($cliente->codigo_pais ?: '57').' '.$cliente->telefono : null)
+            ?: $cliente->email
+            ?: 'Cliente #'.$cliente->id;
     }
 }

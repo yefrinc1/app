@@ -75,6 +75,7 @@ class RolesAndPermissionsSeeder extends Seeder
             // Integraciones
             'integraciones.productos.ofertas',
             'integraciones.productos.sincronizar',
+            'integraciones.productos.desactivar',
 
             // Usuarios
             'usuarios.crear',

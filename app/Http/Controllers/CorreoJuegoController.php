@@ -424,7 +424,6 @@ class CorreoJuegoController extends Controller
         $filtros['alcance'] = $filtros['alcance'] ?: 'disponibles';
 
         $base = CorreoJuego::query()
-            ->where('es_cuenta_madre', 0)
             ->when($filtros['alcance'] === 'disponibles', fn ($query) => $query->where(function ($subquery) {
                 $subquery->where('primaria_ps4', '<', 2)
                     ->orWhere('primaria_ps5', '<', 2)
@@ -447,7 +446,7 @@ class CorreoJuegoController extends Controller
             SUM(COALESCE(precio_cop, 0)) valor_inventario")->first();
 
         $puedeVerDatos = $request->user()->can('inventario.datos.completos');
-        $columnas = ['id', 'juego', 'primaria_ps4', 'primaria_ps5', 'secundaria', 'precio_cop', 'created_at'];
+        $columnas = ['id', 'id_correo_madre', 'es_cuenta_madre', 'juego', 'primaria_ps4', 'primaria_ps5', 'secundaria', 'precio_cop', 'created_at'];
         if ($puedeVerDatos) {
             array_push($columnas, 'correo', 'contrasena');
         }

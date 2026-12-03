@@ -14,6 +14,7 @@ class ProductosJumpsellerController extends Controller
         $this->middleware('can:integraciones.productos.ofertas', ['only' => ['index', 'quitarOferta', 'quitarTodasOfertas', 'exportarOfertas']]);
         $this->middleware('can:integraciones.productos.sincronizar', ['only' => ['sincronizarProductos', 'sincronizarProductosUpdate']]);
     }
+
     public function index(JumpsellerApiService $jumpseller)
     {
         $numeroProductosOferta = $jumpseller->getProductosOfertaCount();
@@ -27,18 +28,20 @@ class ProductosJumpsellerController extends Controller
 
             // Cargamos los IDs de configuración una sola vez
             $config = [
-                'idCuenta' => env('JUMPSELLER_CUENTA_OPTION_ID'),
-                'idPrimaria' => env('JUMPSELLER_PRIMARIA_OPTION_VALUE_ID'),
-                'idSecundaria' => env('JUMPSELLER_SECUNDARIA_OPTION_VALUE_ID'),
-                'idConsola' => env('JUMPSELLER_CONSOLA_OPTION_ID'),
-                'idPs4' => env('JUMPSELLER_PS4_OPTION_VALUE_ID'),
-                'idPs5' => env('JUMPSELLER_PS5_OPTION_VALUE_ID'),
+                'idCuenta' => config('services.jumpseller.options.account'),
+                'idPrimaria' => config('services.jumpseller.options.primary'),
+                'idSecundaria' => config('services.jumpseller.options.secondary'),
+                'idConsola' => config('services.jumpseller.options.console'),
+                'idPs4' => config('services.jumpseller.options.ps4'),
+                'idPs5' => config('services.jumpseller.options.ps5'),
             ];
 
             for ($i = 1; $i <= $paginas; $i++) {
                 $productos = $jumpseller->getProductosOferta($porPagina, $i);
-                
-                if (empty($productos)) continue;
+
+                if (empty($productos)) {
+                    continue;
+                }
 
                 foreach ($productos as $producto) {
                     $todosLosProductos[] = $this->mapearProductoOferta($producto, $config);
@@ -115,8 +118,12 @@ class ProductosJumpsellerController extends Controller
             $consola = null;
 
             foreach ($variante['options'] as $opcion) {
-                if ($opcion['product_option_id'] == $config['idCuenta']) $cuenta = $opcion['product_option_value_id'];
-                if ($opcion['product_option_id'] == $config['idConsola']) $consola = $opcion['product_option_value_id'];
+                if ($opcion['product_option_id'] == $config['idCuenta']) {
+                    $cuenta = $opcion['product_option_value_id'];
+                }
+                if ($opcion['product_option_id'] == $config['idConsola']) {
+                    $consola = $opcion['product_option_value_id'];
+                }
             }
 
             // Mapeo dinámico de precios según cuenta y consola
@@ -140,13 +147,13 @@ class ProductosJumpsellerController extends Controller
 
     public function quitarOferta($id, JumpsellerApiService $jumpseller)
     {
-        $idCuenta = env('JUMPSELLER_CUENTA_OPTION_ID');
-        $idPrimaria = env('JUMPSELLER_PRIMARIA_OPTION_VALUE_ID');
-        $idSecundaria = env('JUMPSELLER_SECUNDARIA_OPTION_VALUE_ID');
-        $idConsola = env('JUMPSELLER_CONSOLA_OPTION_ID');
-        $idPs4 = env('JUMPSELLER_PS4_OPTION_VALUE_ID');
-        $idPs5 = env('JUMPSELLER_PS5_OPTION_VALUE_ID');
-        $ofertasCategoriaId = env('JUMPSELLER_OFERTAS_CATEGORY_ID');
+        $idCuenta = config('services.jumpseller.options.account');
+        $idPrimaria = config('services.jumpseller.options.primary');
+        $idSecundaria = config('services.jumpseller.options.secondary');
+        $idConsola = config('services.jumpseller.options.console');
+        $idPs4 = config('services.jumpseller.options.ps4');
+        $idPs5 = config('services.jumpseller.options.ps5');
+        $ofertasCategoriaId = config('services.jumpseller.offers_category_id');
         $producto = $jumpseller->getProductoId($id);
 
         $categorias = $producto['product']['categories'];
@@ -249,15 +256,15 @@ class ProductosJumpsellerController extends Controller
             }
         }
 
-        if ($entroSecundaria && !$juegoExisteSecundariaPs5 && !$juegoExisteSecundariaPs4) {
+        if ($entroSecundaria && ! $juegoExisteSecundariaPs5 && ! $juegoExisteSecundariaPs4) {
             $jumpseller->deleteProductoOptionValue($id, $idCuenta, $idSecundaria);
         }
 
         $data = [
             'product' => [
                 'categories' => $categoriasParaApi,
-                'variants' => $variantesParaApi
-            ]
+                'variants' => $variantesParaApi,
+            ],
         ];
 
         // Actualiza el producto enviando solo los IDs
@@ -288,7 +295,8 @@ class ProductosJumpsellerController extends Controller
             ->with('tipo', 'success');
     }
 
-    public function sincronizarProductos(JumpsellerApiService $jumpseller){
+    public function sincronizarProductos(JumpsellerApiService $jumpseller)
+    {
         $numeroProductos = $jumpseller->getProudctoAllCount();
 
         if ($numeroProductos['count'] === 0) {
@@ -310,7 +318,7 @@ class ProductosJumpsellerController extends Controller
 
             foreach ($productos as $producto) {
                 $todosLosProductosJumpseller[] = $producto['product']['name'];
-                if (!empty($producto['product']['images'])) {
+                if (! empty($producto['product']['images'])) {
                     $productosconimagenes[] = [
                         'nombre' => $producto['product']['name'],
                     ];
@@ -323,7 +331,7 @@ class ProductosJumpsellerController extends Controller
             'PlayStation Plus Essential: 1 Month Subscription',
             'PlayStation Plus Essential: 12 Month Subscription',
             'Grand Theft Auto V (PlayStation®5)',
-            'Grand Theft Auto V: Premium Edition'
+            'Grand Theft Auto V: Premium Edition',
         ];
 
         $todosLosJuegos = CorreoJuego::whereNotNull('juego')
@@ -334,10 +342,10 @@ class ProductosJumpsellerController extends Controller
         $juegosConEstado = [];
 
         foreach ($todosLosJuegos as $juego) {
-            if (!in_array($juego, $todosLosProductosJumpseller)) {
+            if (! in_array($juego, $todosLosProductosJumpseller)) {
                 $juegosConEstado[] = [
                     'nombre' => $juego,
-                    'estado' => 'Pendiente de sincronización'
+                    'estado' => 'Pendiente de sincronización',
                 ];
             }
         }
@@ -352,7 +360,8 @@ class ProductosJumpsellerController extends Controller
         ]);
     }
 
-    public function sincronizarProductosUpdate(Request $request){
+    public function sincronizarProductosUpdate(Request $request)
+    {
         $request->validate([
             'juego' => 'required',
             'juego_jumpseller' => 'required',

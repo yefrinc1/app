@@ -3,12 +3,11 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
-import { defineProps } from "vue";
 import TextInput from '@/Components/TextInput.vue';
-import { useForm, Head, usePage } from '@inertiajs/vue3';
+import { useForm, Head } from '@inertiajs/vue3';
 import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import JuegoCatalogoInput from '@/Components/JuegoCatalogoInput.vue';
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import axios from "axios";
 import Swal from 'sweetalert2';
 
@@ -17,17 +16,15 @@ const props = defineProps({
     cuenta_juego: Object,
 });
 
-const user = usePage().props.auth.user;
-
 const form = useForm({
     juego: "",
     tipo_cuenta: "",
     consola: "",
-    cliente: "",
+    cliente_id: null,
+    cliente_nuevo: { nombre: '', codigo_pais: '57', telefono: '', usuario: '', email: '', notas: '' },
     precio: "",
     moneda: "COP",
     medio_pago: "",
-    id_usuario: user.id,
 });
 
 const swalWithTailwind = Swal.mixin({
@@ -44,6 +41,78 @@ const codigoRef = ref(null);
 const textoCopiado = ref(false);
 const inventarioDisponible = ref(null);
 const verificandoInventario = ref(false);
+const modoCliente = ref('existente');
+const busquedaCliente = ref('');
+const clientesEncontrados = ref([]);
+const buscandoCliente = ref(false);
+const clienteSeleccionado = ref(null);
+let temporizadorCliente;
+
+watch(busquedaCliente, (valor) => {
+    clearTimeout(temporizadorCliente);
+
+    if (valor.trim().length < 2) {
+        clientesEncontrados.value = [];
+        buscandoCliente.value = false;
+        return;
+    }
+
+    temporizadorCliente = setTimeout(async () => {
+        buscandoCliente.value = true;
+        try {
+            const { data } = await axios.get(route('ventas.clientes.buscar'), { params: { q: valor } });
+            clientesEncontrados.value = data;
+        } finally {
+            buscandoCliente.value = false;
+        }
+    }, 350);
+});
+
+watch(modoCliente, (modo) => {
+    if (modo === 'existente') {
+        form.cliente_nuevo = { nombre: '', codigo_pais: '57', telefono: '', usuario: '', email: '', notas: '' };
+        return;
+    }
+
+    form.cliente_id = null;
+    clienteSeleccionado.value = null;
+    clientesEncontrados.value = [];
+});
+
+const seleccionarCliente = (cliente) => {
+    clienteSeleccionado.value = cliente;
+    form.cliente_id = cliente.id;
+    busquedaCliente.value = '';
+    clientesEncontrados.value = [];
+};
+
+const cambiarCliente = () => {
+    clienteSeleccionado.value = null;
+    form.cliente_id = null;
+    busquedaCliente.value = '';
+};
+
+const sinResultadosCliente = computed(() =>
+    modoCliente.value === 'existente'
+    && !clienteSeleccionado.value
+    && !buscandoCliente.value
+    && busquedaCliente.value.trim().length >= 2
+    && !clientesEncontrados.value.length
+);
+
+const crearClienteDesdeBusqueda = () => {
+    const texto = busquedaCliente.value.trim();
+    const nuevo = { nombre: '', codigo_pais: '57', telefono: '', usuario: '', email: '', notas: '' };
+
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(texto)) nuevo.email = texto;
+    else if (/^\+?[\d\s().-]+$/.test(texto)) nuevo.telefono = texto.replace(/\D/g, '').replace(/^57(?=\d{10}$)/, '');
+    else if (texto.startsWith('@')) nuevo.usuario = texto.replace(/^@+/, '');
+    else nuevo.nombre = texto;
+
+    form.cliente_nuevo = nuevo;
+    modoCliente.value = 'nuevo';
+    busquedaCliente.value = '';
+};
 const alSeleccionarJuego = () => {
     if (form.juego && form.tipo_cuenta && form.consola) {
         verificarInventario();
@@ -80,6 +149,10 @@ const submitForm = () => {
 
             if (props.cuenta_juego.resultado == 1) {
                 form.reset();
+                modoCliente.value = 'existente';
+                clienteSeleccionado.value = null;
+                busquedaCliente.value = '';
+                clientesEncontrados.value = [];
                 juegoVendido.value = true;
                 window.location.href = '#section-resultado-juego';
             } else {
@@ -389,22 +462,79 @@ const verificarInventario = async () => {
                                 </h3>
 
                                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    <div>
-                                        <InputLabel for="cliente" value="Cliente" />
-
-                                        <div class="relative w-full">
-                                            <TextInput
-                                                id="cliente"
-                                                ref="cliente"
-                                                v-model="form.cliente"
-                                                type="text"
-                                                class="mt-1 w-full"
-                                                autocomplete="off"
-                                                required
-                                            />
+                                    <div class="md:col-span-3">
+                                        <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                            <div>
+                                                <InputLabel value="Cliente" />
+                                                <p class="mt-1 text-xs text-gray-500">Selecciona el cliente registrado para vincular la venta a su historial.</p>
+                                            </div>
+                                            <div class="flex flex-col gap-2 sm:flex-row">
+                                                <SecondaryButton v-if="modoCliente === 'existente'" type="button" class="w-full justify-center sm:w-auto" @click="modoCliente = 'existente'">
+                                                    <i class="fa-solid fa-magnifying-glass mr-2"></i>Existente
+                                                </SecondaryButton>
+                                                <PrimaryButton v-else type="button" class="w-full justify-center sm:w-auto" @click="modoCliente = 'existente'">
+                                                    <i class="fa-solid fa-magnifying-glass mr-2"></i>Existente
+                                                </PrimaryButton>
+                                                <SecondaryButton v-if="modoCliente === 'nuevo'" type="button" class="w-full justify-center sm:w-auto" @click="modoCliente = 'nuevo'">
+                                                    <i class="fa-solid fa-user-plus mr-2"></i>Nuevo
+                                                </SecondaryButton>
+                                                <PrimaryButton v-else type="button" class="w-full justify-center sm:w-auto" @click="modoCliente = 'nuevo'">
+                                                    <i class="fa-solid fa-user-plus mr-2"></i>Nuevo
+                                                </PrimaryButton>
+                                            </div>
                                         </div>
 
-                                        <InputError class="mt-2" :message="form.errors.cliente" />
+                                        <div v-if="modoCliente === 'existente'">
+                                            <div v-if="clienteSeleccionado" class="rounded-xl border border-green-200 bg-green-50 p-4">
+                                                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                                    <div class="min-w-0">
+                                                        <p class="font-bold text-green-900"><i class="fa-solid fa-circle-check mr-2"></i>{{ clienteSeleccionado.nombre || clienteSeleccionado.usuario || clienteSeleccionado.telefono || clienteSeleccionado.email }}</p>
+                                                        <p class="mt-1 break-words text-sm text-green-800">
+                                                            {{ clienteSeleccionado.telefono ? `+${clienteSeleccionado.codigo_pais || '57'} ${clienteSeleccionado.telefono}` : 'Sin teléfono' }}
+                                                            · {{ clienteSeleccionado.usuario ? `@${clienteSeleccionado.usuario}` : (clienteSeleccionado.email || 'Sin correo') }}
+                                                        </p>
+                                                    </div>
+                                                    <SecondaryButton type="button" class="shrink-0 justify-center" @click="cambiarCliente">Cambiar cliente</SecondaryButton>
+                                                </div>
+                                            </div>
+
+                                            <div v-else class="relative">
+                                                <TextInput id="buscar-cliente-venta" v-model="busquedaCliente" class="w-full" placeholder="Buscar por nombre, teléfono, Instagram o correo..." autocomplete="off" />
+                                                <p v-if="buscandoCliente" class="mt-2 text-sm font-semibold text-gray-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Buscando cliente...</p>
+                                                <div v-if="clientesEncontrados.length" class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
+                                                    <button v-for="clienteItem in clientesEncontrados" :key="clienteItem.id" type="button" class="block w-full border-b border-gray-100 p-3 text-left transition last:border-0 hover:bg-red-50" @click="seleccionarCliente(clienteItem)">
+                                                        <span class="block font-bold text-gray-900"><i class="fa-solid fa-user mr-2 text-red-500"></i>{{ clienteItem.nombre || clienteItem.usuario || clienteItem.telefono || clienteItem.email }}</span>
+                                                        <span class="mt-1 block text-sm text-gray-500">{{ clienteItem.telefono || 'Sin teléfono' }} · {{ clienteItem.email || (clienteItem.usuario ? `@${clienteItem.usuario}` : 'Sin contacto') }}</span>
+                                                    </button>
+                                                </div>
+                                                <div v-if="sinResultadosCliente" class="mt-3 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-4">
+                                                    <p class="text-sm font-semibold text-amber-900">No se encontró un cliente con “{{ busquedaCliente }}”.</p>
+                                                    <PrimaryButton type="button" class="mt-3 justify-center" @click="crearClienteDesdeBusqueda"><i class="fa-solid fa-user-plus mr-2"></i>Crear cliente</PrimaryButton>
+                                                </div>
+                                                <InputError class="mt-2" :message="form.errors.cliente_id" />
+                                            </div>
+                                        </div>
+
+                                        <div v-else class="grid grid-cols-1 gap-4 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-2 xl:grid-cols-3">
+                                            <div><InputLabel for="nuevo-cliente-nombre" value="Nombre" /><TextInput id="nuevo-cliente-nombre" v-model="form.cliente_nuevo.nombre" class="mt-1 w-full" /><InputError class="mt-2" :message="form.errors['cliente_nuevo.nombre']" /></div>
+                                            <div>
+                                                <InputLabel for="nuevo-cliente-telefono" value="Teléfono" />
+                                                <div class="mt-1 flex min-w-0 items-stretch">
+                                                    <div class="relative w-[82px] shrink-0">
+                                                        <span class="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center font-bold text-gray-500">+</span>
+                                                        <TextInput v-model="form.cliente_nuevo.codigo_pais" class="!w-full rounded-r-none !px-2 !pl-7 text-center" maxlength="4" inputmode="numeric" placeholder="57" aria-label="Indicativo del país" />
+                                                    </div>
+                                                    <div class="min-w-0 flex-1">
+                                                        <TextInput id="nuevo-cliente-telefono" v-model="form.cliente_nuevo.telefono" class="!w-full rounded-l-none" inputmode="tel" placeholder="300 123 4567" />
+                                                    </div>
+                                                </div>
+                                                <p class="mt-1 text-xs text-gray-500">Indicativo y número del cliente.</p>
+                                                <InputError class="mt-2" :message="form.errors['cliente_nuevo.telefono']" />
+                                            </div>
+                                            <div><InputLabel for="nuevo-cliente-instagram" value="Instagram" /><TextInput id="nuevo-cliente-instagram" v-model="form.cliente_nuevo.usuario" class="mt-1 w-full" placeholder="@usuario" /><InputError class="mt-2" :message="form.errors['cliente_nuevo.usuario']" /></div>
+                                            <div><InputLabel for="nuevo-cliente-email" value="Correo" /><TextInput id="nuevo-cliente-email" v-model="form.cliente_nuevo.email" type="email" class="mt-1 w-full" /><InputError class="mt-2" :message="form.errors['cliente_nuevo.email']" /></div>
+                                            <div class="md:col-span-2"><InputLabel for="nuevo-cliente-notas" value="Notas" /><TextInput id="nuevo-cliente-notas" v-model="form.cliente_nuevo.notas" class="mt-1 w-full" placeholder="Información adicional del cliente" /></div>
+                                        </div>
                                     </div>
 
                                     <div>

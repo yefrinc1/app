@@ -328,6 +328,13 @@ const menuSections = computed(() => [
                 active: 'productos-sincronizar',
                 permission: 'integraciones.productos.sincronizar',
             },
+            {
+                label: 'Actividad de productos',
+                icon: '📦',
+                route: 'productos-jumpseller.actividad',
+                active: 'productos-jumpseller.actividad',
+                permission: 'integraciones.productos.desactivar',
+            },
         ],
     },
 ]);

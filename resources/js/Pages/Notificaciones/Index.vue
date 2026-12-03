@@ -202,7 +202,14 @@ const formatearFecha = (fecha) => {
 
                                         <template v-else-if="notificacion.tipo == 'agotado_juego'">
                                             {{ notificacion.mensaje }} para el juego
-                                            <strong class="text-gray-900">{{ notificacion.juego }}</strong>
+                                            <Link
+                                                :href="route('consultar-inventario', { search: notificacion.juego, alcance: 'todas', orden: 'juego' })"
+                                                class="inline-flex items-center gap-1 font-bold text-red-700 underline decoration-red-300 underline-offset-2 transition hover:text-red-900"
+                                                title="Consultar el inventario de este juego"
+                                            >
+                                                {{ notificacion.juego }}
+                                                <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                                            </Link>
                                         </template>
 
                                         <template v-else-if="notificacion.tipo == 'crear_juego'">

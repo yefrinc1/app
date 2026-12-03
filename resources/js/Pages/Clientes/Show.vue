@@ -7,7 +7,12 @@ import { Head, Link } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import axios from 'axios';
 import Swal from 'sweetalert2';
-import { mensajeActivacionPortal, mensajeIngresoPortal } from '@/Utils/mensajesPortal';
+import {
+    mensajeActivacionCandado,
+    mensajeActivacionInstalacion,
+    mensajeIngresoCandado,
+    mensajeIngresoInstalacion,
+} from '@/Utils/mensajesPortal';
 import 'sweetalert2/dist/sweetalert2.min.css';
 import Pagination from '@/Pages/Pedidos/Components/Pagination.vue';
 import SectionCard from '@/Pages/Pedidos/Components/SectionCard.vue';
@@ -80,26 +85,43 @@ const generarCodigoCuenta = async (cuenta) => {
     }
 };
 const generandoAcceso = ref(false);
-const generarAcceso = async () => {
-    const confirmado = await confirmarOperacion({ titulo: '¿Generar acceso al portal?', texto: 'Se creará un enlace privado de un solo uso para este cliente. También se intentarán vincular sus ventas antiguas.', confirmButtonText: 'Sí, generar enlace' });
+const datosProposito = (proposito) => proposito === 'candado'
+    ? {
+        nombre: 'solucionar el candado',
+        activacion: mensajeActivacionCandado,
+        ingreso: mensajeIngresoCandado,
+    }
+    : {
+        nombre: 'instalar el juego',
+        activacion: mensajeActivacionInstalacion,
+        ingreso: mensajeIngresoInstalacion,
+    };
+const generarAcceso = async (proposito) => {
+    const datos = datosProposito(proposito);
+    const confirmado = await confirmarOperacion({
+        titulo: `¿Generar enlace para ${datos.nombre}?`,
+        texto: 'Se creará un enlace privado de activación, válido una sola vez, con el mensaje correspondiente. También se vincularán sus ventas antiguas.',
+        confirmButtonText: 'Sí, generar enlace',
+    });
     if (!confirmado) return;
     generandoAcceso.value = true;
-    mostrarCarga('Generando acceso…', 'Vinculando compras y creando el enlace seguro.');
+    mostrarCarga('Generando acceso…', `Preparando las instrucciones para ${datos.nombre}.`);
     try {
         const { data } = await axios.post(route('clientes.portal-acceso.generar', clienteVisible.value.id));
+        const mensaje = datos.activacion(data.url);
         const resultado = await Swal.fire({
-            title: 'Enlace listo',
+            title: `Enlace para ${datos.nombre} listo`,
             text: 'Envía el mensaje completo al cliente. El enlace vence el ' + new Date(data.expires_at).toLocaleString('es-CO') + ' y funciona una sola vez.',
-            input: 'textarea', inputValue: mensajeActivacionPortal(data.url), inputAttributes: { readonly: 'readonly' },
+            input: 'textarea', inputValue: mensaje, inputAttributes: { readonly: 'readonly' },
             icon: 'success', confirmButtonText: 'Copiar mensaje y enlace', confirmButtonColor: '#16a34a',
             showCancelButton: true, cancelButtonText: 'Cerrar', reverseButtons: true,
         });
         if (resultado.isConfirmed) {
             try {
-                await copiarTexto(mensajeActivacionPortal(data.url));
+                await copiarTexto(mensaje);
                 await Swal.fire({ title: 'Mensaje y enlace copiados', icon: 'success', timer: 1400, showConfirmButton: false });
             } catch (_) {
-                await Swal.fire({ title: 'Enlace generado', text: 'El navegador no permitió copiarlo automáticamente. Selecciona el mensaje completo y cópialo manualmente.', input: 'textarea', inputValue: mensajeActivacionPortal(data.url), inputAttributes: { readonly: 'readonly' }, icon: 'warning', confirmButtonText: 'Cerrar' });
+                await Swal.fire({ title: 'Enlace generado', text: 'El navegador no permitió copiarlo automáticamente. Selecciona el mensaje completo y cópialo manualmente.', input: 'textarea', inputValue: mensaje, inputAttributes: { readonly: 'readonly' }, icon: 'warning', confirmButtonText: 'Cerrar' });
             }
         }
     } catch (error) {
@@ -108,13 +130,15 @@ const generarAcceso = async () => {
         generandoAcceso.value = false;
     }
 };
-const copiarIngreso = async () => {
+const copiarIngreso = async (proposito) => {
+    const datos = datosProposito(proposito);
     const url = window.location.origin + route('login', {}, false);
+    const mensaje = datos.ingreso(url, props.portal.email_acceso);
     try {
-        await copiarTexto(mensajeIngresoPortal(url, props.portal.email_acceso));
-        await Swal.fire({ title: 'Mensaje de ingreso copiado', text: 'Ya puedes enviarlo al cliente.', icon: 'success', timer: 1700, showConfirmButton: false });
+        await copiarTexto(mensaje);
+        await Swal.fire({ title: `Mensaje para ${datos.nombre} copiado`, text: 'Ya puedes enviarlo al cliente.', icon: 'success', timer: 1700, showConfirmButton: false });
     } catch (_) {
-        await Swal.fire({ title: 'Copia el mensaje de ingreso', input: 'textarea', inputValue: mensajeIngresoPortal(url, props.portal.email_acceso), inputAttributes: { readonly: 'readonly' }, icon: 'info', confirmButtonText: 'Cerrar' });
+        await Swal.fire({ title: `Copia el mensaje para ${datos.nombre}`, input: 'textarea', inputValue: mensaje, inputAttributes: { readonly: 'readonly' }, icon: 'info', confirmButtonText: 'Cerrar' });
     }
 };
 </script>
@@ -147,12 +171,33 @@ const copiarIngreso = async () => {
                     </div>
                 </SectionCard>
 
-                <SectionCard title="Portal del cliente" description="Genera el acceso que enviarás en lugar de compartir las credenciales por WhatsApp." icon="fa-solid fa-shield-halved text-purple-500">
-                    <div class="flex flex-col gap-5 rounded-2xl border p-5 sm:flex-row sm:items-center sm:justify-between" :class="portal.activo ? 'border-green-200 bg-green-50' : 'border-purple-200 bg-purple-50'">
-                        <div><p class="font-black" :class="portal.activo ? 'text-green-900' : 'text-purple-900'"><i class="mr-2" :class="portal.activo ? 'fa-solid fa-circle-check' : 'fa-solid fa-link'"></i>{{ portal.activo ? 'Cuenta activa' : 'Acceso sin activar' }}</p><p class="mt-1 text-sm" :class="portal.activo ? 'text-green-700' : 'text-purple-700'">{{ portal.activo ? `El cliente inicia sesión con ${portal.email_acceso}.` : 'Genera un enlace privado para que el cliente cree su contraseña.' }}</p><p class="mt-2 text-xs text-gray-500">Compras históricas vinculadas: {{ portal.ventas_historicas }}</p></div>
-                        <PrimaryButton v-if="puedeEditar && !portal.activo" type="button" class="w-full justify-center sm:w-auto" :disabled="generandoAcceso" @click="generarAcceso"><i class="fa-solid fa-paper-plane mr-2"></i>{{ generandoAcceso ? 'Generando…' : 'Generar enlace' }}</PrimaryButton>
-                        <PrimaryButton v-else-if="portal.activo" type="button" class="w-full justify-center sm:w-auto" @click="copiarIngreso"><i class="fa-solid fa-copy mr-2"></i>Copiar mensaje de ingreso</PrimaryButton>
+                <SectionCard title="Accesos del portal" description="Elige el motivo del envío para compartir instrucciones claras con el cliente." icon="fa-solid fa-shield-halved text-purple-500">
+                    <div class="mb-4 rounded-xl border p-4" :class="portal.activo ? 'border-green-200 bg-green-50' : 'border-purple-200 bg-purple-50'">
+                        <p class="font-black" :class="portal.activo ? 'text-green-900' : 'text-purple-900'"><i class="mr-2" :class="portal.activo ? 'fa-solid fa-circle-check' : 'fa-solid fa-link'"></i>{{ portal.activo ? 'Cuenta del portal activa' : 'Cuenta del portal sin activar' }}</p>
+                        <p class="mt-1 text-sm" :class="portal.activo ? 'text-green-700' : 'text-purple-700'">{{ portal.activo ? `El cliente ingresa con ${portal.email_acceso}. Los botones copiarán el mensaje adecuado.` : 'Cada opción genera un enlace privado de activación con instrucciones distintas.' }}</p>
+                        <p class="mt-2 text-xs text-gray-500">Compras históricas vinculadas: {{ portal.ventas_historicas }}</p>
                     </div>
+
+                    <div class="grid gap-4 lg:grid-cols-2">
+                        <article class="flex flex-col justify-between rounded-2xl border border-blue-200 bg-blue-50 p-5">
+                            <div>
+                                <p class="font-black text-blue-900"><i class="fa-solid fa-download mr-2"></i>Instalar un juego</p>
+                                <p class="mt-2 text-sm text-blue-800">Indica cómo entrar a “Mis juegos”, seguir el video de instalación y subir la evidencia para conservar la garantía.</p>
+                            </div>
+                            <PrimaryButton v-if="portal.activo" type="button" class="mt-4 w-full justify-center" @click="copiarIngreso('instalacion')"><i class="fa-solid fa-copy mr-2"></i>Copiar mensaje para instalar</PrimaryButton>
+                            <PrimaryButton v-else-if="puedeEditar" type="button" class="mt-4 w-full justify-center" :disabled="generandoAcceso" @click="generarAcceso('instalacion')"><i class="fa-solid fa-link mr-2"></i>{{ generandoAcceso ? 'Generando…' : 'Generar enlace para instalar' }}</PrimaryButton>
+                        </article>
+
+                        <article class="flex flex-col justify-between rounded-2xl border border-amber-200 bg-amber-50 p-5">
+                            <div>
+                                <p class="font-black text-amber-900"><i class="fa-solid fa-lock-open mr-2"></i>Quitar candado u organizar</p>
+                                <p class="mt-2 text-sm text-amber-800">Lleva al cliente a “No funciona o tiene candado”, donde encontrará el video y podrá generar el código si lo necesita.</p>
+                            </div>
+                            <SecondaryButton v-if="portal.activo" type="button" class="mt-4 w-full justify-center" @click="copiarIngreso('candado')"><i class="fa-solid fa-copy mr-2"></i>Copiar mensaje para candado</SecondaryButton>
+                            <SecondaryButton v-else-if="puedeEditar" type="button" class="mt-4 w-full justify-center" :disabled="generandoAcceso" @click="generarAcceso('candado')"><i class="fa-solid fa-link mr-2"></i>{{ generandoAcceso ? 'Generando…' : 'Generar enlace para candado' }}</SecondaryButton>
+                        </article>
+                    </div>
+                    <p v-if="!portal.activo && !puedeEditar" class="mt-4 text-sm text-purple-700">Necesitas permiso para generar el acceso del cliente.</p>
                 </SectionCard>
 
                 <SectionCard title="Juegos comprados" description="Juegos de pedidos y ventas históricas de este cliente." icon="fa-solid fa-gamepad text-red-500">

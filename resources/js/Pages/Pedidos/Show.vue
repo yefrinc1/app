@@ -15,7 +15,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import axios from 'axios';
 import Swal from 'sweetalert2';
-import { mensajeActivacionPortal, mensajeIngresoPortal } from '@/Utils/mensajesPortal';
+import { mensajeActivacionInstalacion, mensajeIngresoInstalacion } from '@/Utils/mensajesPortal';
 import {
     confirmarOperacion, mostrarAdvertencia, mostrarCarga, mostrarErrores, mostrarRespuesta,
     pedirTexto, verComprobante,
@@ -149,31 +149,32 @@ const compartirPortal = async () => {
     if (props.portalCliente.activo) {
         const url = window.location.origin + route('login', {}, false);
         try {
-            await copiarTexto(mensajeIngresoPortal(url, props.portalCliente.email_acceso));
-            await Swal.fire({ title: 'Mensaje de ingreso copiado', text: `El cliente ingresa con ${props.portalCliente.email_acceso}.`, icon: 'success', timer: 1900, showConfirmButton: false });
+            await copiarTexto(mensajeIngresoInstalacion(url, props.portalCliente.email_acceso));
+            await Swal.fire({ title: 'Instrucciones de instalación copiadas', text: `El cliente ingresa con ${props.portalCliente.email_acceso}.`, icon: 'success', timer: 1900, showConfirmButton: false });
         } catch (_) {
-            await Swal.fire({ title: 'Copia el mensaje de ingreso', text: `El cliente ingresa con ${props.portalCliente.email_acceso}.`, input: 'textarea', inputValue: mensajeIngresoPortal(url, props.portalCliente.email_acceso), inputAttributes: { readonly: 'readonly' }, icon: 'info', confirmButtonText: 'Cerrar' });
+            await Swal.fire({ title: 'Copia las instrucciones de instalación', text: `El cliente ingresa con ${props.portalCliente.email_acceso}.`, input: 'textarea', inputValue: mensajeIngresoInstalacion(url, props.portalCliente.email_acceso), inputAttributes: { readonly: 'readonly' }, icon: 'info', confirmButtonText: 'Cerrar' });
         }
         return;
     }
 
-    const confirmado = await confirmarOperacion({ titulo: '¿Crear portal para este cliente?', texto: 'Se generará un enlace privado de activación y se vincularán sus compras anteriores.', confirmButtonText: 'Sí, generar enlace' });
+    const confirmado = await confirmarOperacion({ titulo: '¿Generar enlace para instalar?', texto: 'Se creará el acceso privado con las instrucciones para instalar el juego y subir la evidencia de garantía.', confirmButtonText: 'Sí, generar enlace' });
     if (!confirmado) return;
     generandoPortal.value = true;
-    mostrarCarga('Preparando portal…', 'Creando un acceso seguro para el cliente.');
+    mostrarCarga('Preparando instalación…', 'Creando el acceso seguro y las instrucciones para el cliente.');
     try {
         const { data } = await axios.post(route('clientes.portal-acceso.generar', props.pedido.cliente_id));
-        const resultado = await Swal.fire({ title: 'Portal preparado', text: 'Envía este enlace al cliente. Vence el ' + new Date(data.expires_at).toLocaleString('es-CO') + ' y funciona una sola vez.', input: 'textarea', inputValue: mensajeActivacionPortal(data.url), inputAttributes: { readonly: 'readonly' }, icon: 'success', showCancelButton: true, confirmButtonText: 'Copiar mensaje y enlace', cancelButtonText: 'Cerrar', confirmButtonColor: '#16a34a', reverseButtons: true });
+        const mensaje = mensajeActivacionInstalacion(data.url);
+        const resultado = await Swal.fire({ title: 'Enlace de instalación preparado', text: 'Envía este mensaje al cliente. El enlace vence el ' + new Date(data.expires_at).toLocaleString('es-CO') + ' y funciona una sola vez.', input: 'textarea', inputValue: mensaje, inputAttributes: { readonly: 'readonly' }, icon: 'success', showCancelButton: true, confirmButtonText: 'Copiar instrucciones y enlace', cancelButtonText: 'Cerrar', confirmButtonColor: '#16a34a', reverseButtons: true });
         if (resultado.isConfirmed) {
             try {
-                await copiarTexto(mensajeActivacionPortal(data.url));
-                await Swal.fire({ title: 'Mensaje y enlace copiados', icon: 'success', timer: 1400, showConfirmButton: false });
+                await copiarTexto(mensaje);
+                await Swal.fire({ title: 'Instrucciones y enlace copiados', icon: 'success', timer: 1400, showConfirmButton: false });
             } catch (_) {
-                await Swal.fire({ title: 'Enlace generado', text: 'El navegador no permitió copiarlo automáticamente. Selecciona el mensaje completo y cópialo manualmente.', input: 'textarea', inputValue: mensajeActivacionPortal(data.url), inputAttributes: { readonly: 'readonly' }, icon: 'warning', confirmButtonText: 'Cerrar' });
+                await Swal.fire({ title: 'Enlace de instalación generado', text: 'El navegador no permitió copiarlo automáticamente. Selecciona el mensaje completo y cópialo manualmente.', input: 'textarea', inputValue: mensaje, inputAttributes: { readonly: 'readonly' }, icon: 'warning', confirmButtonText: 'Cerrar' });
             }
         }
     } catch (error) {
-        await mostrarErrores(error.response?.data?.errors ?? { portal: error.response?.data?.message }, 'No se pudo preparar el portal');
+        await mostrarErrores(error.response?.data?.errors ?? { portal: error.response?.data?.message }, 'No se pudo preparar la instalación');
     } finally {
         generandoPortal.value = false;
     }
@@ -330,9 +331,9 @@ const etiquetaEstado = (estado) => ({
                     <div class="rounded-xl border border-purple-100 bg-gradient-to-br from-white to-purple-50 p-5 shadow"><p class="text-xs font-bold uppercase text-gray-500">Estado financiero</p><p class="mt-2 text-xl font-black">{{ etiquetaEstado(pedido.estado_financiero) }}</p><p class="text-sm text-gray-500">Reembolsado: {{ dinero(pedido.total_reembolsado) }}</p><span class="rounded-lg px-2 py-1 text-xs font-bold" :class="color(pedido.estado_financiero)">{{ etiquetaEstado(pedido.estado_financiero) }}</span></div>
                 </section>
 
-                <section class="flex flex-col gap-4 rounded-2xl border border-purple-200 bg-gradient-to-r from-purple-50 to-blue-50 p-5 shadow sm:flex-row sm:items-center sm:justify-between">
-                    <div><p class="font-black text-purple-900"><i class="fa-solid fa-mobile-screen-button mr-2"></i>Entrega mediante el portal</p><p class="mt-1 text-sm text-purple-700">{{ portalCliente.activo ? `Cuenta activa: ${portalCliente.email_acceso}. Comparte el enlace de ingreso para que consulte sus juegos.` : 'Genera el enlace de activación y envíalo en lugar de copiar usuario y contraseña.' }}</p></div>
-                    <PrimaryButton v-if="can('clientes.editar')" type="button" class="w-full shrink-0 justify-center sm:w-auto" :disabled="generandoPortal" @click="compartirPortal"><i class="mr-2" :class="portalCliente.activo ? 'fa-solid fa-copy' : 'fa-solid fa-link'"></i>{{ generandoPortal ? 'Generando…' : (portalCliente.activo ? 'Copiar mensaje de ingreso' : 'Generar acceso') }}</PrimaryButton><p v-else class="text-sm text-purple-700">Necesitas el permiso de editar clientes para generar o copiar el acceso.</p>
+                <section class="flex flex-col gap-4 rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-purple-50 p-5 shadow sm:flex-row sm:items-center sm:justify-between">
+                    <div><p class="font-black text-blue-900"><i class="fa-solid fa-download mr-2"></i>Instalación mediante el portal</p><p class="mt-1 text-sm text-blue-700">{{ portalCliente.activo ? `Cuenta activa: ${portalCliente.email_acceso}. Copia las instrucciones para que instale el juego y suba la evidencia.` : 'Genera el enlace de instalación para que active su cuenta, siga el video y suba la evidencia de garantía.' }}</p></div>
+                    <PrimaryButton v-if="can('clientes.editar')" type="button" class="w-full shrink-0 justify-center sm:w-auto" :disabled="generandoPortal" @click="compartirPortal"><i class="mr-2" :class="portalCliente.activo ? 'fa-solid fa-copy' : 'fa-solid fa-link'"></i>{{ generandoPortal ? 'Generando…' : (portalCliente.activo ? 'Copiar instrucciones de instalación' : 'Generar enlace de instalación') }}</PrimaryButton><p v-else class="text-sm text-blue-700">Necesitas el permiso de editar clientes para generar o copiar las instrucciones.</p>
                 </section>
 
                 <section class="bg-white p-4 shadow sm:rounded-lg sm:p-8">
