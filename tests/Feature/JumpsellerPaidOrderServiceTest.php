@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Cliente;
 use App\Models\JumpsellerWebhookEvent;
 use App\Models\User;
 use App\Services\JumpsellerApiService;
@@ -44,6 +45,12 @@ class JumpsellerPaidOrderServiceTest extends TestCase
             ]);
         });
 
+        $clienteExistente = Cliente::create([
+            'nombre'=>'Cliente Prueba',
+            'email'=>'cliente@example.com',
+            'telefono'=>'573001234567',
+        ]);
+
         $event = JumpsellerWebhookEvent::create([
             'event' => 'order_paid',
             'store_code' => 'mrjuegoz',
@@ -62,7 +69,7 @@ class JumpsellerPaidOrderServiceTest extends TestCase
                         'name' => 'Cliente',
                         'surname' => 'Prueba',
                         'email' => 'CLIENTE@EXAMPLE.COM',
-                        'phone' => '3001234567',
+                        'phone' => '+57 300 123 4567',
                     ],
                     'products' => [[
                         'id' => 100,
@@ -82,6 +89,7 @@ class JumpsellerPaidOrderServiceTest extends TestCase
         $this->assertSame('180000.00', $pedido->total);
         $this->assertSame('20000.00', $pedido->descuento);
         $this->assertSame(98765, (int) $pedido->jumpseller_order_id);
+        $this->assertSame($clienteExistente->id, $pedido->cliente_id);
         $this->assertDatabaseHas('pedido_detalles', [
             'pedido_id' => $pedido->id,
             'juego' => 'EA SPORTS FC 27',
@@ -94,7 +102,12 @@ class JumpsellerPaidOrderServiceTest extends TestCase
             'valor_bruto' => 180000,
             'estado' => 'aprobado',
         ]);
-        $this->assertDatabaseHas('clientes', ['email' => 'cliente@example.com']);
+        $this->assertDatabaseHas('clientes', [
+            'email' => 'cliente@example.com',
+            'codigo_pais' => '57',
+            'telefono' => '3001234567',
+        ]);
+        $this->assertDatabaseCount('clientes', 1);
         $this->assertDatabaseHas('jumpseller_webhook_events', [
             'id' => $event->id,
             'status' => 'processed',

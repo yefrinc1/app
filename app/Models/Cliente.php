@@ -50,6 +50,11 @@ class Cliente extends Model
         return $this->hasMany(Pedido::class);
     }
 
+    public function puntosCanjes()
+    {
+        return $this->hasMany(PuntosCanje::class);
+    }
+
     public function scopeBuscar($query, ?string $termino)
     {
         $termino = preg_replace('/\p{Cf}+/u', '', (string) $termino) ?? '';

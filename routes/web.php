@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdministracionAccesosController;
+use App\Http\Controllers\AdminMrPuntosController;
 use App\Http\Controllers\AgregarUsuarioController;
 use App\Http\Controllers\AnalisisDemandaController;
 use App\Http\Controllers\CierreCajaController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\MovimientosController;
 use App\Http\Controllers\NotificacionesController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\PortalClienteController;
+use App\Http\Controllers\PortalMrPuntosController;
 use App\Http\Controllers\PortalCodigoController;
 use App\Http\Controllers\PortalGarantiaController;
 use App\Http\Controllers\PresupuestoController;
@@ -27,6 +29,7 @@ use App\Http\Controllers\RotacionInventarioController;
 use App\Http\Controllers\VentasController;
 use App\Http\Middleware\EnsureClientePortal;
 use App\Http\Middleware\EnsurePanelAdministrativo;
+use App\Http\Middleware\RegistrarVisitaMrPuntos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -38,7 +41,7 @@ Route::get('/', function (Request $request) {
     return redirect()->route($request->user()->hasRole('cliente') ? 'portal.index' : 'dashboard');
 });
 
-Route::prefix('mi-cuenta')->middleware(['auth', EnsureClientePortal::class])->group(function () {
+Route::prefix('mi-cuenta')->middleware(['auth', EnsureClientePortal::class, RegistrarVisitaMrPuntos::class])->group(function () {
     Route::get('/', [PortalClienteController::class, 'index'])->name('portal.index');
     Route::get('/pedidos', [PortalClienteController::class, 'pedidos'])->name('portal.pedidos.index');
     Route::get('/pedidos/{pedido}', [PortalClienteController::class, 'pedido'])
@@ -60,6 +63,13 @@ Route::prefix('mi-cuenta')->middleware(['auth', EnsureClientePortal::class])->gr
         ->name('portal.juegos.codigo');
     Route::get('/evidencias/{evidencia}/archivo', [PortalGarantiaController::class, 'archivo'])
         ->name('portal.garantias.archivo');
+    Route::get('/mr-puntos', [PortalMrPuntosController::class, 'index'])->name('portal.puntos.index');
+    Route::get('/mr-puntos/saldo', [PortalMrPuntosController::class, 'saldo'])->middleware('throttle:10,1')->name('portal.puntos.saldo');
+    Route::post('/mr-puntos/ver-oferta', [PortalMrPuntosController::class, 'verOferta'])->middleware('throttle:10,1')->name('portal.puntos.oferta');
+    Route::post('/mr-puntos/misiones/{mision}/reclamar', [PortalMrPuntosController::class, 'reclamar'])->middleware('throttle:10,1')->name('portal.puntos.reclamar');
+    Route::post('/mr-puntos/reclamos/{progreso}/reclamar', [PortalMrPuntosController::class, 'reclamarPendiente'])->middleware('throttle:10,1')->name('portal.puntos.reclamos.reclamar');
+    Route::post('/mr-puntos/misiones/{mision}/evidencia', [PortalMrPuntosController::class, 'evidencia'])->name('portal.puntos.evidencia');
+    Route::post('/mr-puntos/recompensas/{recompensa}/canjear', [PortalMrPuntosController::class, 'canjear'])->middleware('throttle:5,1')->name('portal.puntos.canjear');
 });
 
 Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function () {
@@ -125,6 +135,21 @@ Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function ()
     Route::get('/productos-jumpseller/actividad', [ProductosJumpsellerActividadController::class, 'index'])->name('productos-jumpseller.actividad');
     Route::patch('/productos-jumpseller/desactivar', [ProductosJumpsellerActividadController::class, 'desactivar'])->name('productos-jumpseller.desactivar');
     Route::patch('/productos-jumpseller/activar', [ProductosJumpsellerActividadController::class, 'activar'])->name('productos-jumpseller.activar');
+
+    Route::prefix('mr-puntos')->name('mr-puntos.admin.')->group(function () {
+        Route::get('/', [AdminMrPuntosController::class, 'index'])->name('index');
+        Route::get('/clientes/buscar', [AdminMrPuntosController::class, 'buscarClientes'])->name('clientes.buscar');
+        Route::post('/misiones', [AdminMrPuntosController::class, 'guardarMision'])->name('misiones.store');
+        Route::put('/misiones/{mision}', [AdminMrPuntosController::class, 'guardarMision'])->name('misiones.update');
+        Route::post('/recompensas', [AdminMrPuntosController::class, 'guardarRecompensa'])->name('recompensas.store');
+        Route::put('/recompensas/{recompensa}', [AdminMrPuntosController::class, 'guardarRecompensa'])->name('recompensas.update');
+        Route::patch('/evidencias/{evidencia}/aprobar', [AdminMrPuntosController::class, 'aprobar'])->name('evidencias.aprobar');
+        Route::patch('/evidencias/{evidencia}/rechazar', [AdminMrPuntosController::class, 'rechazar'])->name('evidencias.rechazar');
+        Route::get('/evidencias/{evidencia}/archivo', [AdminMrPuntosController::class, 'archivo'])->name('evidencias.archivo');
+        Route::patch('/canjes/{canje}/entregar', [AdminMrPuntosController::class, 'entregar'])->name('canjes.entregar');
+        Route::patch('/canjes/{canje}/cancelar', [AdminMrPuntosController::class, 'cancelar'])->name('canjes.cancelar');
+        Route::post('/ajustes', [AdminMrPuntosController::class, 'ajustar'])->name('ajustes.store');
+    });
 
     require __DIR__.'/pedidos.php';
 });

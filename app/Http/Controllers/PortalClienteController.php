@@ -8,6 +8,7 @@ use App\Models\Pedido;
 use App\Models\PedidoDetalle;
 use App\Models\PedidoEntrega;
 use App\Models\PortalJuegoAcceso;
+use App\Models\PortalOfertaJumpseller;
 use App\Models\Ventas;
 use App\Services\PortalCodigoService;
 use Illuminate\Http\Request;
@@ -248,28 +249,49 @@ class PortalClienteController extends Controller
         $consolas = $this->consolasCliente($clienteId, $juegos);
         $clave = $this->claveOferta($clienteId, $juegos, $consolas);
         $campana = config("portal_clientes.oferta.{$clave}");
-        $items = collect($campana['juegos'] ?? [])->filter(fn ($item) => filled($item['nombre'] ?? null));
+        $items = PortalOfertaJumpseller::query()
+            ->where('activo', true)
+            ->where('precio', '>', 0)
+            ->get();
+
+        $items = match ($clave) {
+            'gta' => $items->filter(fn (PortalOfertaJumpseller $item) => $this->esGtaVi($item->nombre)),
+            'fc27' => $items->filter(fn (PortalOfertaJumpseller $item) => $this->esFc27($item->nombre)),
+            default => $items,
+        };
 
         if ($consolas !== []) {
-            $items = $items->filter(function (array $item) use ($consolas) {
-                $consolasItem = $this->extraerConsolas($item['consola'] ?? null);
+            $items = $items->filter(function (PortalOfertaJumpseller $item) use ($consolas) {
+                $consolasItem = $this->extraerConsolas($item->consola);
 
                 return $consolasItem === [] || count(array_intersect($consolasItem, $consolas)) > 0;
             });
         }
 
         if ($clave === 'varios') {
-            $sinComprados = $items->reject(fn (array $item) => $this->clienteTieneJuego($clienteId, $juegos, $item['nombre']));
-            $items = ($sinComprados->isNotEmpty() ? $sinComprados : $items)->take(6);
+            $sinComprados = $items->reject(
+                fn (PortalOfertaJumpseller $item) => $this->clienteTieneJuego($clienteId, $juegos, $item->nombre)
+            );
+            $candidatos = $sinComprados->isNotEmpty() ? $sinComprados : $items;
+            $items = $candidatos
+                ->groupBy('jumpseller_product_id')
+                ->map(fn (Collection $variantes) => $variantes->sortBy('precio')->first())
+                ->sortByDesc(fn (PortalOfertaJumpseller $item) => $this->porcentajeDescuento($item))
+                ->take(max(1, (int) config('portal_clientes.oferta.max_varios', 6)))
+                ->values();
+        } else {
+            $items = $items->sortBy([
+                fn (PortalOfertaJumpseller $a, PortalOfertaJumpseller $b) => strcmp((string) $a->tipo_cuenta, (string) $b->tipo_cuenta),
+                fn (PortalOfertaJumpseller $a, PortalOfertaJumpseller $b) => strcmp((string) $a->consola, (string) $b->consola),
+            ])->values();
         }
 
         if ($items->isEmpty()) {
             return null;
         }
 
-        $imagenes = $this->imagenes($items->pluck('nombre')->unique()->values());
         $subtitulo = $clave !== 'varios' && count($consolas) === 1
-            ? 'Precios para '.$consolas[0].'.'
+            ? 'Ofertas disponibles para '.$consolas[0].'.'
             : ($campana['subtitulo'] ?? null);
 
         return [
@@ -279,24 +301,34 @@ class PortalClienteController extends Controller
             'subtitulo' => $subtitulo,
             'whatsapp' => preg_replace('/\D/', '', (string) config('portal_clientes.oferta.whatsapp')),
             'url_tienda' => config('portal_clientes.oferta.url_tienda'),
-            'juegos' => $items->map(function (array $item) use ($imagenes) {
-                $precio = (int) ($item['precio'] ?? 0);
-                $comparacion = (int) ($item['precio_comparacion'] ?? 0);
+            'juegos' => $items->map(function (PortalOfertaJumpseller $item) {
+                $precio = (int) round($item->precio);
+                $comparacion = (int) round($item->precio_comparacion ?? 0);
 
                 return [
-                    'nombre' => $item['nombre'],
-                    'imagen' => $this->imagenDe($imagenes, $item['nombre']),
-                    'tipo' => $item['tipo'] ?? 'Primaria',
-                    'consola' => $item['consola'] ?? null,
+                    'nombre' => $item->nombre,
+                    'imagen' => $item->imagen,
+                    'tipo' => $item->tipo_cuenta ?? 'Primaria',
+                    'consola' => $item->consola,
                     'precio' => $precio,
                     'precio_comparacion' => $comparacion,
                     'descuento' => $comparacion > $precio && $comparacion > 0
                         ? (int) round((1 - ($precio / $comparacion)) * 100)
                         : 0,
-                    'url' => $item['url'] ?? null,
+                    'url' => PortalOfertaJumpseller::urlPublica($item->url),
                 ];
             })->values(),
         ];
+    }
+
+    private function porcentajeDescuento(PortalOfertaJumpseller $item): int
+    {
+        $precio = (float) $item->precio;
+        $comparacion = (float) ($item->precio_comparacion ?? 0);
+
+        return $comparacion > $precio && $comparacion > 0
+            ? (int) round((1 - ($precio / $comparacion)) * 100)
+            : 0;
     }
 
     private function consolasCliente(int $clienteId, Collection $juegos): array

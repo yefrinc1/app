@@ -8,6 +8,7 @@ class PedidoTotalesService
 {
     public function recalcular(Pedido $pedido): Pedido
     {
+        $estadoPagoAnterior = $pedido->estado_pago;
         $pedido->load(['detalles.entregas', 'detalles.resolucionesOrigen', 'pagos', 'reembolsos']);
 
         $valorReemplazado = (float) $pedido->detalles->sum(
@@ -116,6 +117,10 @@ class PedidoTotalesService
                 ? ($pedido->reembolsado_at ?? now())
                 : null,
         ])->save();
+
+        if ($estadoPago === 'pagado' && $estadoPagoAnterior !== 'pagado') {
+            app(MrPuntosService::class)->registrarCompraAprobada($pedido);
+        }
 
         return $pedido->refresh();
     }

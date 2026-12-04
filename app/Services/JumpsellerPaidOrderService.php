@@ -231,7 +231,7 @@ class JumpsellerPaidOrderService
         $customer = is_array($order['customer'] ?? null) ? $order['customer'] : [];
         $billing = is_array($order['billing_address'] ?? null) ? $order['billing_address'] : [];
         $email = mb_strtolower(trim((string) ($customer['email'] ?? $billing['email'] ?? '')));
-        $phone = preg_replace('/\D+/', '', (string) ($customer['phone'] ?? $billing['phone'] ?? '')) ?: null;
+        [$countryCode, $phone, $fullPhone] = $this->normalizePhone($customer['phone'] ?? $billing['phone'] ?? null);
         $firstName = trim((string) ($customer['name'] ?? $billing['name'] ?? ''));
         $lastName = trim((string) ($customer['surname'] ?? $billing['surname'] ?? ''));
         $name = trim($firstName.' '.$lastName) ?: 'Cliente Jumpseller';
@@ -240,7 +240,7 @@ class JumpsellerPaidOrderService
         if ($email !== '') {
             $query->where('email', $email);
         } elseif ($phone) {
-            $query->where('telefono', $phone);
+            $query->whereIn('telefono', array_values(array_unique(array_filter([$phone, $fullPhone]))));
         } else {
             $query = null;
         }
@@ -251,21 +251,56 @@ class JumpsellerPaidOrderService
                 $client->restore();
             }
 
-            $client->fill([
+            $clientData = [
                 'nombre' => $client->nombre ?: $name,
-                'telefono' => $client->telefono ?: $phone,
                 'email' => $client->email ?: ($email ?: null),
-            ])->save();
+            ];
+            $storedPhone = preg_replace('/\D+/', '', (string) $client->telefono) ?: null;
+            if ($phone && (! $storedPhone || in_array($storedPhone, [$phone, $fullPhone], true))) {
+                $clientData['codigo_pais'] = $countryCode;
+                $clientData['telefono'] = $phone;
+            }
+            $client->fill($clientData)->save();
 
             return $client;
         }
 
         return Cliente::create([
             'nombre' => $name,
+            'codigo_pais' => $countryCode,
             'telefono' => $phone,
             'email' => $email ?: null,
             'notas' => 'Creado automáticamente desde Jumpseller.',
         ]);
+    }
+
+    private function normalizePhone(mixed $value): array
+    {
+        $raw = trim((string) ($value ?? ''));
+        $international = preg_match('/^(?:\+|00)/', $raw) === 1;
+        $digits = preg_replace('/\D+/', '', $raw) ?: null;
+
+        if (! $digits) {
+            return [null, null, null];
+        }
+
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        }
+
+        // La tienda opera en Colombia: Jumpseller puede enviar +57 seguido del número nacional.
+        if (strlen($digits) === 12 && str_starts_with($digits, '57')) {
+            return ['57', substr($digits, 2), $digits];
+        }
+
+        if ($international && strlen($digits) > 10) {
+            $prefixLength = strlen($digits) - 10;
+            if ($prefixLength >= 1 && $prefixLength <= 4) {
+                return [substr($digits, 0, $prefixLength), substr($digits, $prefixLength), $digits];
+            }
+        }
+
+        return ['57', $digits, '57'.$digits];
     }
 
     private function money(mixed $value, string $field): float

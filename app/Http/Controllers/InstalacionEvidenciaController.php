@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\InstalacionEvidencia;
 use App\Models\Notificaciones;
 use App\Models\PortalJuegoAcceso;
+use App\Services\MrPuntosService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -85,7 +86,21 @@ class InstalacionEvidenciaController extends Controller
             $this->cerrarNotificacionEvidencia($evidencia);
         });
 
-        return back()->with('success', 'Evidencia aprobada. La garantía del juego quedó activa.');
+        try {
+            $evidencia->refresh()->loadMissing(['pedidoEntrega.detalle:id,juego', 'venta.correoJuego:id,juego']);
+            $juego = $evidencia->pedidoEntrega?->detalle?->juego ?: $evidencia->venta?->correoJuego?->juego;
+            app(MrPuntosService::class)->completarParaReclamar(
+                $evidencia->cliente_id,
+                'evidencia_instalacion_aprobada',
+                'evidencia-instalacion:'.$evidencia->id,
+                ['motivo'=>'Evidencia de instalación aprobada'.($juego ? ': '.$juego : ''),'evidencia_id'=>$evidencia->id,'juego'=>$juego],
+                'aprobacion'
+            );
+        } catch (\Throwable $error) {
+            report($error);
+        }
+
+        return back()->with('success', 'Evidencia aprobada. La garantía quedó activa y los puntos están disponibles para reclamar.');
     }
 
     public function rechazar(Request $request, InstalacionEvidencia $evidencia)

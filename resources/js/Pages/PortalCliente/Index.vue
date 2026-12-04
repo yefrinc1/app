@@ -1,9 +1,11 @@
 <script setup>
 import PortalClienteLayout from '@/Layouts/PortalClienteLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 const props = defineProps({ cliente: Object, juegos: Array, resumen: Object, oferta: Object, mostrar_oferta: Boolean });
+const page = usePage();
+const puntosPendientes = computed(() => Number(page.props.auth?.mr_puntos_pendientes || 0));
 const busqueda = ref('');
 const consola = ref('');
 const ofertaVisible = ref(Boolean(props.mostrar_oferta && props.oferta?.juegos?.length));
@@ -30,7 +32,12 @@ const precioDesde = computed(() => {
     return precios.length ? Math.min(...precios) : 0;
 });
 const abrirOferta = () => {
-    if (props.oferta?.juegos?.length) ofertaVisible.value = true;
+    if (props.oferta?.juegos?.length) {
+        ofertaVisible.value = true;
+    }
+};
+const registrarVerTodasOfertas = () => {
+    axios.post(route('portal.puntos.oferta')).catch(() => {});
 };
 const cerrarOferta = () => {
     ofertaVisible.value = false;
@@ -75,6 +82,8 @@ const juegosFiltrados = computed(() => {
             </div>
         </div>
 
+        <Link v-if="puntosPendientes" :href="route('portal.puntos.index')" class="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-amber-100 transition hover:bg-amber-400/15"><span><i class="fa-solid fa-coins mr-2 text-amber-300"></i><b>Tienes puntos pendientes por reclamar.</b><span class="mt-1 block text-xs text-amber-200/80">Hay {{puntosPendientes}} {{puntosPendientes===1?'reclamo pendiente':'reclamos pendientes'}} entre misiones y recompensas. Entra a MR Puntos para sumarlos a tu saldo.</span></span><i class="fa-solid fa-arrow-right shrink-0"></i></Link>
+
         <div v-if="oferta?.juegos?.length" class="mb-6 flex flex-col gap-3 rounded-2xl border border-red-500/30 bg-gradient-to-r from-red-600/20 to-slate-900 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
                 <p class="text-xs font-bold uppercase tracking-wide text-red-300">Oferta</p>
@@ -91,6 +100,7 @@ const juegosFiltrados = computed(() => {
                     target="_blank"
                     rel="noopener noreferrer"
                     class="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-black text-white hover:bg-white/10"
+                    @click="registrarVerTodasOfertas"
                 >
                     <i class="fa-solid fa-arrow-up-right-from-square mr-2"></i>Ver todas las ofertas
                 </a>
@@ -186,6 +196,7 @@ const juegosFiltrados = computed(() => {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 class="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-red-600 px-4 py-3 text-sm font-black text-white hover:bg-red-500"
+                                @click="registrarVerTodasOfertas"
                             >
                                 <i class="fa-solid fa-tags mr-2"></i>Ver todas las ofertas
                             </a>

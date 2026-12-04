@@ -96,6 +96,15 @@ class AnalisisDemandaService
         if (! empty($filtros['reposicion'])) {
             $filas = $filas->filter(fn ($fila) => (int) $fila['cuentas_recomendadas'] > 0);
         }
+        if (! empty($filtros['oferta_jumpseller'])) {
+            $juegosOferta = collect($filtros['juegos_oferta'] ?? [])
+                ->map(fn ($juego) => mb_strtolower(trim((string) $juego), 'UTF-8'))
+                ->filter()
+                ->flip();
+            $filas = $filas
+                ->filter(fn ($fila) => $juegosOferta->has(mb_strtolower(trim($fila['juego']), 'UTF-8')))
+                ->map(fn ($fila) => array_merge($fila, ['en_oferta_jumpseller' => true]));
+        }
 
         $orden = in_array($filtros['orden'] ?? '', ['juego', 'ventas_totales', 'cupos_ps4', 'cupos_ps5', 'demanda_estimada', 'cuentas_recomendadas', 'estado'], true)
             ? $filtros['orden'] : 'ventas_totales';

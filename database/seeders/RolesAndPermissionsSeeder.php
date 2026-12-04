@@ -77,6 +77,12 @@ class RolesAndPermissionsSeeder extends Seeder
             'integraciones.productos.sincronizar',
             'integraciones.productos.desactivar',
 
+            // MR Puntos
+            'puntos.ver',
+            'puntos.configurar',
+            'puntos.revisar',
+            'puntos.ajustar',
+
             // Usuarios
             'usuarios.crear',
             'usuarios.administrar',

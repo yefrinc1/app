@@ -20,6 +20,11 @@ class Kernel extends ConsoleKernel
             ->dailyAt('00:05')
             ->timezone('America/Bogota')
             ->withoutOverlapping(30);
+
+        $schedule->command('portal:sincronizar-ofertas')
+            ->dailyAt('02:15')
+            ->timezone('America/Bogota')
+            ->withoutOverlapping(30);
     }
 
     /**

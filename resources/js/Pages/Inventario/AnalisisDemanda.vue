@@ -26,12 +26,13 @@ const props = defineProps({
     graficos: Object,
     periodo: Object,
     filtros: Object,
+    ofertasError: String,
 });
 
 const form = reactive({
     periodo: props.filtros.periodo ?? '30', desde: props.filtros.desde ?? '', hasta: props.filtros.hasta ?? '',
     consola: props.filtros.consola ?? '', licencia: props.filtros.licencia ?? '', juego: props.filtros.juego ?? '',
-    estado: props.filtros.estado ?? '', reposicion: Boolean(props.filtros.reposicion),
+    estado: props.filtros.estado ?? '', reposicion: Boolean(props.filtros.reposicion), oferta_jumpseller: Boolean(props.filtros.oferta_jumpseller),
     dias_objetivo: String(props.filtros.dias_objetivo ?? 30), seguridad: String(props.filtros.seguridad ?? 20),
     orden: props.filtros.orden ?? 'ventas_totales', direccion: props.filtros.direccion ?? 'desc',
 });
@@ -44,6 +45,7 @@ const cantidadesPlan = reactive({});
 const paramsLimpios = () => {
     const params = Object.fromEntries(Object.entries(form).filter(([, valor]) => valor !== '' && valor !== false && valor !== null));
     if (form.reposicion) params.reposicion = 1;
+    if (form.oferta_jumpseller) params.oferta_jumpseller = 1;
     return params;
 };
 let temporizador;
@@ -57,8 +59,12 @@ const cambiarReposicion = (valor) => {
     form.reposicion = Boolean(valor);
     consultar(true);
 };
+const cambiarOfertaJumpseller = (valor) => {
+    form.oferta_jumpseller = Boolean(valor);
+    consultar(true);
+};
 const limpiar = () => {
-    Object.assign(form, { periodo: '30', desde: '', hasta: '', consola: '', licencia: '', juego: '', estado: '', reposicion: false, dias_objetivo: '30', seguridad: '20', orden: 'ventas_totales', direccion: 'desc' });
+    Object.assign(form, { periodo: '30', desde: '', hasta: '', consola: '', licencia: '', juego: '', estado: '', reposicion: false, oferta_jumpseller: false, dias_objetivo: '30', seguridad: '20', orden: 'ventas_totales', direccion: 'desc' });
     consultar(true);
 };
 const ordenar = (columna) => {
@@ -157,6 +163,7 @@ const detalleChart = computed(() => ({
 
         <template #contenido-pagina>
             <div class="space-y-6">
+                <div v-if="ofertasError" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"><p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-2"></i>No fue posible aplicar el filtro de ofertas</p><p class="mt-1">{{ ofertasError }}</p></div>
                 <SectionCard title="Filtros de análisis" description="Consulta ventas históricas y compáralas con el inventario disponible actualmente." icon="fa-solid fa-filter text-red-500">
                     <template #actions>
                         <div class="rounded-xl border border-red-100 bg-gradient-to-r from-white via-red-50 to-amber-50 px-4 py-3">
@@ -179,6 +186,7 @@ const detalleChart = computed(() => ({
                         <div><InputLabel for="dias-objetivo" value="Días de abastecimiento" /><TextInput id="dias-objetivo" v-model="form.dias_objetivo" type="number" min="1" max="365" class="mt-1 block w-full" @change="consultar(true)" /></div>
                         <div><InputLabel for="porcentaje-seguridad" value="Porcentaje de seguridad" /><div class="relative"><TextInput id="porcentaje-seguridad" v-model="form.seguridad" type="number" min="0" max="100" step="5" class="mt-1 block w-full pr-10" @change="consultar(true)" /><span class="pointer-events-none absolute inset-y-0 right-4 flex items-center pt-1 font-bold text-amber-600">%</span></div></div>
                         <div class="flex items-end"><label class="flex min-h-11 items-center gap-3 rounded-xl border border-red-100 bg-red-50/50 px-4 py-2.5 text-sm font-bold text-gray-700"><Checkbox :checked="form.reposicion" @update:checked="cambiarReposicion" /> Sólo requieren reposición</label></div>
+                        <div class="flex items-end"><label class="flex min-h-11 items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900"><Checkbox :checked="form.oferta_jumpseller" @update:checked="cambiarOfertaJumpseller" /> Sólo en oferta en Jumpseller</label></div>
                         <div class="flex flex-col gap-3 pt-1 sm:flex-row lg:col-span-4">
                             <PrimaryButton type="submit" class="w-full justify-center sm:w-auto"><i class="fa-solid fa-magnifying-glass mr-2"></i>Consultar</PrimaryButton>
                             <SecondaryButton type="button" class="w-full justify-center sm:w-auto" @click="limpiar"><i class="fa-solid fa-eraser mr-2"></i>Limpiar</SecondaryButton>
@@ -213,7 +221,7 @@ const detalleChart = computed(() => ({
                             </tr></thead>
                             <tbody class="divide-y divide-gray-100">
                                 <tr v-for="fila in resultados.data" :key="fila.juego" class="hover:bg-gray-50">
-                                    <td class="px-4 py-3"><div class="flex min-w-[230px] items-center gap-3"><img v-if="fila.imagen" :src="fila.imagen" class="h-11 w-11 rounded-lg object-cover" /><div v-else class="flex h-11 w-11 items-center justify-center rounded-lg bg-red-50 text-red-600"><i class="fa-solid fa-gamepad"></i></div><div><p class="font-semibold text-gray-900">{{ fila.juego }}</p><p class="text-xs text-gray-500">{{ fila.cuentas }} cuentas activas</p></div></div></td>
+                                    <td class="px-4 py-3"><div class="flex min-w-[230px] items-center gap-3"><img v-if="fila.imagen" :src="fila.imagen" class="h-11 w-11 rounded-lg object-cover" /><div v-else class="flex h-11 w-11 items-center justify-center rounded-lg bg-red-50 text-red-600"><i class="fa-solid fa-gamepad"></i></div><div><p class="font-semibold text-gray-900">{{ fila.juego }}</p><span v-if="fila.en_oferta_jumpseller" class="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800"><i class="fa-solid fa-tags mr-1"></i>Oferta Jumpseller</span><p class="text-xs text-gray-500">{{ fila.cuentas }} cuentas activas</p></div></div></td>
                                     <td class="px-3 py-3 font-bold text-gray-900">
                                         {{ fila.ventas_totales }} ventas
                                         <div class="text-xs font-normal text-gray-500">PS4 {{ fila.ventas_ps4 }} · PS5 {{ fila.ventas_ps5 }}</div>

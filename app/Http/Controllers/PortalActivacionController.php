@@ -39,6 +39,8 @@ class PortalActivacionController extends Controller
                 'usuario' => $this->normalizarUsuario($cliente->usuario),
                 'email' => $cliente->email,
                 'contacto' => $this->contactoProtegido($cliente),
+                'telefono_bloqueado' => $this->normalizarNumero($cliente->telefono) !== '',
+                'usuario_bloqueado' => $this->normalizarUsuario($cliente->usuario) !== '',
             ],
             'expiresAt' => $cliente->portal_token_expires_at?->toIso8601String(),
         ]);
@@ -75,6 +77,8 @@ class PortalActivacionController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
+        $datos = $this->conservarDatosRegistrados($clienteInicial, $datos);
+
         $user = DB::transaction(function () use ($clienteInicial, $datos, $token) {
             $cliente = Cliente::query()->lockForUpdate()->findOrFail($clienteInicial->id);
 
@@ -84,6 +88,10 @@ class PortalActivacionController extends Controller
                     'token' => 'Este enlace ya fue utilizado o venció. Solicita uno nuevo a MRJUEGOZ.',
                 ]);
             }
+
+            // Se comprueba nuevamente con la fila bloqueada para impedir que una
+            // petición simultánea reemplace datos que ya estaban registrados.
+            $datos = $this->conservarDatosRegistrados($cliente, $datos);
 
             $user = User::create([
                 'name' => $datos['name'],
@@ -165,5 +173,43 @@ class PortalActivacionController extends Controller
     private function normalizarUsuario(?string $usuario): string
     {
         return Cliente::normalizarUsuario($usuario) ?? '';
+    }
+
+    private function normalizarNumero(mixed $valor): string
+    {
+        return preg_replace('/\D/', '', (string) ($valor ?? '')) ?? '';
+    }
+
+    private function conservarDatosRegistrados(Cliente $cliente, array $datos): array
+    {
+        $errores = [];
+        $telefono = $this->normalizarNumero($cliente->telefono);
+
+        if ($telefono !== '') {
+            $codigoPais = $this->normalizarNumero($cliente->codigo_pais) ?: '57';
+
+            if ($datos['telefono'] !== $telefono || $datos['codigo_pais'] !== $codigoPais) {
+                $errores['telefono'] = 'El teléfono ya está registrado y no se puede cambiar desde este enlace.';
+            }
+
+            $datos['telefono'] = $telefono;
+            $datos['codigo_pais'] = $codigoPais;
+        }
+
+        $usuario = $this->normalizarUsuario($cliente->usuario);
+
+        if ($usuario !== '') {
+            if ($datos['usuario'] !== $usuario) {
+                $errores['usuario'] = 'El usuario de Instagram ya está registrado y no se puede cambiar desde este enlace.';
+            }
+
+            $datos['usuario'] = $usuario;
+        }
+
+        if ($errores !== []) {
+            throw ValidationException::withMessages($errores);
+        }
+
+        return $datos;
     }
 }

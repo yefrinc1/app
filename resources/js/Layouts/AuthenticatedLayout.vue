@@ -337,6 +337,19 @@ const menuSections = computed(() => [
             },
         ],
     },
+    {
+        label: 'Fidelización',
+        icon: '🪙',
+        items: [
+            {
+                label: 'MR Puntos',
+                icon: '🎁',
+                route: 'mr-puntos.admin.index',
+                active: 'mr-puntos.admin.*',
+                permission: 'puntos.ver',
+            },
+        ],
+    },
 ]);
 
 /*

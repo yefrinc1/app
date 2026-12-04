@@ -1,9 +1,11 @@
 <script setup>
 import PortalClienteLayout from '@/Layouts/PortalClienteLayout.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted } from 'vue';
 
 const props = defineProps({ pedidos: Object });
+const page = usePage();
+const puntosPendientes = computed(() => Number(page.props.auth?.mr_puntos_pendientes || 0));
 const fecha = (valor) => valor ? new Date(valor).toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
 const colorEstado = (clave) => ({
     completado: 'bg-green-500/15 text-green-300',
@@ -42,6 +44,8 @@ onUnmounted(() => {
             <h1 class="text-3xl font-black">Mis pedidos</h1>
             <p class="mt-2 text-sm text-slate-400">Consulta el estado de tus compras y entra a cada pedido para ver si ya puedes instalar los juegos.</p>
         </section>
+
+        <Link v-if="puntosPendientes" :href="route('portal.puntos.index')" class="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-amber-100 transition hover:bg-amber-400/15"><span><i class="fa-solid fa-coins mr-2 text-amber-300"></i><b>Tienes puntos pendientes por reclamar.</b><span class="mt-1 block text-xs text-amber-200/80">Hay {{puntosPendientes}} {{puntosPendientes===1?'reclamo pendiente':'reclamos pendientes'}} entre misiones y recompensas. Entra a MR Puntos para sumarlos a tu saldo.</span></span><i class="fa-solid fa-arrow-right shrink-0"></i></Link>
 
         <div v-if="pedidos.data.length" class="space-y-4">
             <article v-for="pedido in pedidos.data" :key="pedido.id" class="overflow-hidden rounded-2xl border p-5" :class="pedido.reembolsado || pedido.reembolso_parcial ? 'border-purple-400/30 bg-purple-500/10' : 'border-white/10 bg-white/5'">
