@@ -33,13 +33,10 @@ return new class extends Migration
         }
 
         $columnType = strtolower((string) $column->COLUMN_TYPE);
-        $allowedTypes = [
-            'tinyint', 'tinyint unsigned', 'smallint', 'smallint unsigned',
-            'mediumint', 'mediumint unsigned', 'int', 'int unsigned',
-            'bigint', 'bigint unsigned',
-        ];
-
-        if (! in_array($columnType, $allowedTypes, true)) {
+        // MySQL anteriores a 8.0.17 incluyen el ancho de visualización en
+        // COLUMN_TYPE (por ejemplo, bigint(20) unsigned). Sigue siendo un
+        // entero válido y el ancho no cambia su capacidad ni su signo.
+        if (! preg_match('/^(tinyint|smallint|mediumint|int|bigint)(\(\d+\))?( unsigned)?$/', $columnType)) {
             throw new RuntimeException("No se puede reparar {$table}.id porque su tipo es {$columnType}.");
         }
 
