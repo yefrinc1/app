@@ -61,43 +61,80 @@ class ProductosJumpsellerActividadController extends Controller
 
     public function desactivar(Request $request, JumpsellerApiService $jumpseller)
     {
-        $datos = $request->validate([
-            'ids' => ['required', 'array', 'min:1'],
-            'ids.*' => ['required', 'integer', 'distinct'],
-        ], [
-            'ids.required' => 'Selecciona al menos un producto.',
-            'ids.min' => 'Selecciona al menos un producto.',
-        ]);
+        $datos = $this->validarIds($request);
 
-        $desactivados = 0;
+        return $this->actualizarEstado(
+            $datos['ids'],
+            'disabled',
+            'desactivar',
+            'desactivaron',
+            $jumpseller,
+        );
+    }
+
+    public function activar(Request $request, JumpsellerApiService $jumpseller)
+    {
+        $datos = $this->validarIds($request);
+
+        return $this->actualizarEstado(
+            $datos['ids'],
+            'available',
+            'activar',
+            'activaron',
+            $jumpseller,
+        );
+    }
+
+    private function actualizarEstado(
+        array $ids,
+        string $estado,
+        string $accion,
+        string $accionPlural,
+        JumpsellerApiService $jumpseller,
+    ) {
+        $procesados = 0;
         $fallidos = [];
 
-        foreach ($datos['ids'] as $id) {
+        foreach ($ids as $id) {
             try {
                 $jumpseller->updateProducto($id, [
-                    'product' => ['status' => 'disabled'],
+                    'product' => ['status' => $estado],
                 ]);
-                $desactivados++;
+                $procesados++;
             } catch (Throwable $exception) {
                 $fallidos[] = $id;
-                Log::error('No se pudo desactivar un producto en Jumpseller.', [
+                Log::error("No se pudo {$accion} un producto en Jumpseller.", [
                     'producto_id' => $id,
                     'error' => $exception->getMessage(),
                 ]);
             }
         }
 
-        if ($desactivados === 0) {
-            return back()->with('mensaje', 'No se pudo desactivar ninguno de los productos seleccionados.')
+        if ($procesados === 0) {
+            return back()->with('mensaje', "No se pudo {$accion} ninguno de los productos seleccionados.")
                 ->with('tipo', 'error');
         }
 
-        $mensaje = "Se desactivaron {$desactivados} producto(s) en Jumpseller sin eliminarlos.";
+        $mensaje = "Se {$accionPlural} {$procesados} producto(s) en Jumpseller.";
+        if ($estado === 'disabled') {
+            $mensaje .= ' Se conservaron sin eliminarlos.';
+        }
         if ($fallidos !== []) {
             $mensaje .= ' No se pudieron procesar '.count($fallidos).' producto(s).';
         }
 
         return back()->with('mensaje', $mensaje)->with('tipo', $fallidos === [] ? 'success' : 'warning');
+    }
+
+    private function validarIds(Request $request): array
+    {
+        return $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['required', 'integer', 'distinct'],
+        ], [
+            'ids.required' => 'Selecciona al menos un producto.',
+            'ids.min' => 'Selecciona al menos un producto.',
+        ]);
     }
 
     private function productos(JumpsellerApiService $jumpseller): array
@@ -136,6 +173,19 @@ class ProductosJumpsellerActividadController extends Controller
             return null;
         }
 
+        $preciosComparacion = collect($producto['variants'] ?? [])
+            ->pluck('compare_at_price')
+            ->push($producto['compare_at_price'] ?? null)
+            ->filter(fn ($precio) => $precio !== null && $precio !== '' && (float) $precio > 0)
+            ->map(fn ($precio) => (float) $precio)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+        $categoriaOfertaId = (int) config('services.jumpseller.offers_category_id');
+        $enOferta = $categoriaOfertaId > 0 && collect($producto['categories'] ?? [])
+            ->contains(fn ($categoria) => (int) (is_array($categoria) ? ($categoria['id'] ?? 0) : $categoria) === $categoriaOfertaId);
+
         return [
             'id' => (int) $id,
             'nombre' => $nombre,
@@ -143,6 +193,9 @@ class ProductosJumpsellerActividadController extends Controller
             'estado' => $producto['status'] ?? 'available',
             'ventas' => $ventas[$this->normalizar($nombre)] ?? 0,
             'precio' => $producto['price'] ?? null,
+            'precios_comparacion' => $preciosComparacion,
+            'tiene_precio_comparacion' => $preciosComparacion !== [],
+            'en_oferta' => $enOferta,
             'url' => $producto['url'] ?? null,
         ];
     }

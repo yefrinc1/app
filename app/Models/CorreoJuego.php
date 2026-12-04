@@ -13,6 +13,7 @@ class CorreoJuego extends Model
     protected $guarded = [];
 
     protected $casts = [
+        'disponible' => 'boolean',
         'es_cuenta_madre' => 'boolean',
     ];
 

@@ -20,10 +20,14 @@ const props = defineProps({
 });
 
 const filtroVentas = ref('sin_ventas');
+const filtroEstado = ref('activos');
+const filtroOferta = ref('todos');
+const filtroCompararPrecio = ref('todos');
 const busqueda = ref('');
 const pagina = ref(1);
 const porPagina = 50;
 const form = useForm({ ids: [] });
+const activarForm = useForm({ ids: [] });
 
 const productosFiltrados = computed(() => {
     const termino = busqueda.value.trim().toLocaleLowerCase('es');
@@ -32,19 +36,34 @@ const productosFiltrados = computed(() => {
         const coincideVentas = filtroVentas.value === 'todos'
             || (filtroVentas.value === 'sin_ventas' && Number(producto.ventas) === 0)
             || (filtroVentas.value === 'con_ventas' && Number(producto.ventas) > 0);
+        const coincideEstado = filtroEstado.value === 'todos'
+            || (filtroEstado.value === 'activos' && producto.estado !== 'disabled')
+            || (filtroEstado.value === 'desactivados' && producto.estado === 'disabled');
+        const coincideOferta = filtroOferta.value === 'todos'
+            || (filtroOferta.value === 'con_oferta' && producto.en_oferta)
+            || (filtroOferta.value === 'sin_oferta' && !producto.en_oferta);
+        const coincideCompararPrecio = filtroCompararPrecio.value === 'todos'
+            || (filtroCompararPrecio.value === 'con_comparar' && producto.tiene_precio_comparacion)
+            || (filtroCompararPrecio.value === 'sin_comparar' && !producto.tiene_precio_comparacion);
         const coincideBusqueda = termino === '' || producto.nombre.toLocaleLowerCase('es').includes(termino);
 
-        return coincideVentas && coincideBusqueda;
+        return coincideVentas && coincideEstado && coincideOferta && coincideCompararPrecio && coincideBusqueda;
     });
 });
 
 const totalPaginas = computed(() => Math.max(1, Math.ceil(productosFiltrados.value.length / porPagina)));
 const productosPagina = computed(() => productosFiltrados.value.slice((pagina.value - 1) * porPagina, pagina.value * porPagina));
-const seleccionablesFiltrados = computed(() => productosFiltrados.value.filter((producto) => producto.estado !== 'disabled'));
+const seleccionablesFiltrados = computed(() => productosFiltrados.value);
 const todosSeleccionados = computed(() => seleccionablesFiltrados.value.length > 0
     && seleccionablesFiltrados.value.every((producto) => form.ids.includes(producto.id)));
+const productosPorId = computed(() => new Map(props.productos.map((producto) => [producto.id, producto])));
+const idsActivosSeleccionados = computed(() => form.ids.filter((id) => productosPorId.value.get(id)?.estado !== 'disabled'));
+const idsDesactivadosSeleccionados = computed(() => form.ids.filter((id) => productosPorId.value.get(id)?.estado === 'disabled'));
 
-watch([filtroVentas, busqueda], () => { pagina.value = 1; });
+watch([filtroVentas, filtroEstado, filtroOferta, filtroCompararPrecio, busqueda], () => {
+    pagina.value = 1;
+    form.ids = [];
+});
 watch(totalPaginas, (total) => { if (pagina.value > total) pagina.value = total; });
 
 const alternarTodos = () => {
@@ -60,18 +79,21 @@ const alternarTodos = () => {
 
 const limpiar = () => {
     filtroVentas.value = 'sin_ventas';
+    filtroEstado.value = 'activos';
+    filtroOferta.value = 'todos';
+    filtroCompararPrecio.value = 'todos';
     busqueda.value = '';
     form.ids = [];
 };
 
 const desactivarSeleccionados = async () => {
-    if (!form.ids.length) {
-        await Swal.fire({ title: 'Selecciona productos', text: 'Marca al menos un producto para desactivarlo.', icon: 'info' });
+    if (!idsActivosSeleccionados.value.length) {
+        await Swal.fire({ title: 'Selecciona productos activos', text: 'Marca al menos un producto activo para desactivarlo.', icon: 'info' });
         return;
     }
 
     const confirmacion = await Swal.fire({
-        title: `¿Desactivar ${form.ids.length} producto(s)?`,
+        title: `¿Desactivar ${idsActivosSeleccionados.value.length} producto(s)?`,
         text: 'Dejarán de mostrarse en la tienda, pero no serán eliminados de Jumpseller.',
         icon: 'warning',
         showCancelButton: true,
@@ -83,6 +105,7 @@ const desactivarSeleccionados = async () => {
 
     if (!confirmacion.isConfirmed) return;
 
+    form.ids = idsActivosSeleccionados.value;
     form.patch(route('productos-jumpseller.desactivar'), {
         preserveScroll: true,
         onStart: () => Swal.fire({ title: 'Desactivando productos…', allowOutsideClick: false, didOpen: () => Swal.showLoading() }),
@@ -91,6 +114,38 @@ const desactivarSeleccionados = async () => {
             Swal.fire({ title: props.mensaje || 'Productos procesados', icon: props.tipo || 'success', timer: 2400, showConfirmButton: false });
         },
         onError: (errores) => Swal.fire({ title: 'No se pudieron desactivar', text: Object.values(errores).join('\n'), icon: 'error' }),
+    });
+};
+
+const activarSeleccionados = async () => {
+    if (!idsDesactivadosSeleccionados.value.length) {
+        await Swal.fire({ title: 'Selecciona productos desactivados', text: 'Marca al menos un producto desactivado para activarlo.', icon: 'info' });
+        return;
+    }
+
+    const confirmacion = await Swal.fire({
+        title: `¿Activar ${idsDesactivadosSeleccionados.value.length} producto(s)?`,
+        text: 'Volverán a quedar disponibles en Jumpseller.',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, activar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#16a34a',
+        reverseButtons: true,
+    });
+
+    if (!confirmacion.isConfirmed) return;
+
+    activarForm.ids = idsDesactivadosSeleccionados.value;
+    activarForm.patch(route('productos-jumpseller.activar'), {
+        preserveScroll: true,
+        onStart: () => Swal.fire({ title: 'Activando productos…', allowOutsideClick: false, didOpen: () => Swal.showLoading() }),
+        onSuccess: () => {
+            form.ids = [];
+            activarForm.ids = [];
+            Swal.fire({ title: props.mensaje || 'Productos activados', icon: props.tipo || 'success', timer: 2400, showConfirmButton: false });
+        },
+        onError: (errores) => Swal.fire({ title: 'No se pudieron activar', text: Object.values(errores).join('\n'), icon: 'error' }),
     });
 };
 
@@ -126,8 +181,8 @@ const precio = (valor) => valor === null || valor === undefined || valor === ''
                     <article class="rounded-xl border border-gray-200 bg-gray-100 p-5"><p class="text-sm font-semibold text-gray-600">Ya desactivados</p><p class="mt-1 text-2xl font-black text-gray-900">{{ resumen.desactivados }}</p></article>
                 </section>
 
-                <SectionCard title="Filtrar productos" description="Consulta productos nunca vendidos, productos con ventas o el catálogo completo." icon="fa-solid fa-filter text-red-500">
-                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <SectionCard title="Filtrar productos" description="Consulta productos por historial de ventas y decide si quieres mostrar los desactivados." icon="fa-solid fa-filter text-red-500">
+                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-7">
                         <div class="xl:col-span-2">
                             <label for="buscar-producto-jumpseller" class="block text-sm font-bold text-gray-700">Buscar producto</label>
                             <TextInput id="buscar-producto-jumpseller" v-model="busqueda" class="mt-1 block w-full" placeholder="Nombre del juego..." />
@@ -136,6 +191,21 @@ const precio = (valor) => valor === null || valor === undefined || valor === ''
                             <option value="sin_ventas">Nunca vendidos</option>
                             <option value="con_ventas">Con ventas</option>
                             <option value="todos">Todos</option>
+                        </FormSelect>
+                        <FormSelect id="filtro-estado-jumpseller" v-model="filtroEstado" label="Productos desactivados" icon="fa-solid fa-power-off">
+                            <option value="activos">No mostrarlos</option>
+                            <option value="desactivados">Solo desactivados</option>
+                            <option value="todos">Mostrar todos</option>
+                        </FormSelect>
+                        <FormSelect id="filtro-oferta-jumpseller" v-model="filtroOferta" label="Estado de oferta" icon="fa-solid fa-tags">
+                            <option value="todos">Todos</option>
+                            <option value="con_oferta">Con oferta</option>
+                            <option value="sin_oferta">Sin oferta</option>
+                        </FormSelect>
+                        <FormSelect id="filtro-comparar-precio-jumpseller" v-model="filtroCompararPrecio" label="Comparar precio" icon="fa-solid fa-code-compare">
+                            <option value="todos">Todos</option>
+                            <option value="con_comparar">Con comparar precio</option>
+                            <option value="sin_comparar">Sin comparar precio</option>
                         </FormSelect>
                         <div class="flex items-end">
                             <SecondaryButton type="button" class="w-full justify-center" @click="limpiar"><i class="fa-solid fa-eraser mr-2"></i>Restablecer</SecondaryButton>
@@ -149,26 +219,31 @@ const precio = (valor) => valor === null || valor === undefined || valor === ''
                             <PrimaryButton v-if="seleccionablesFiltrados.length" type="button" class="w-full justify-center sm:w-auto" @click="alternarTodos">
                                 <i class="fa-solid fa-check-double mr-2"></i>{{ todosSeleccionados ? 'Desmarcar visibles' : 'Marcar visibles' }}
                             </PrimaryButton>
-                            <DangerButton type="button" class="w-full justify-center sm:w-auto" :disabled="form.processing || !form.ids.length" @click="desactivarSeleccionados">
-                                <i class="fa-solid fa-eye-slash"></i>Desactivar seleccionados ({{ form.ids.length }})
+                            <PrimaryButton type="button" class="w-full justify-center bg-green-600 hover:bg-green-700 focus:bg-green-700 active:bg-green-800 sm:w-auto" :disabled="activarForm.processing || !idsDesactivadosSeleccionados.length" @click="activarSeleccionados">
+                                <i class="fa-solid fa-eye mr-2"></i>Activar ({{ idsDesactivadosSeleccionados.length }})
+                            </PrimaryButton>
+                            <DangerButton type="button" class="w-full justify-center sm:w-auto" :disabled="form.processing || !idsActivosSeleccionados.length" @click="desactivarSeleccionados">
+                                <i class="fa-solid fa-eye-slash mr-2"></i>Desactivar ({{ idsActivosSeleccionados.length }})
                             </DangerButton>
                         </div>
                     </template>
 
                     <div class="overflow-x-auto rounded-xl border border-gray-200">
-                        <table class="min-w-[850px] w-full text-sm">
+                        <table class="min-w-[1150px] w-full text-sm">
                             <thead class="bg-gray-100 text-left text-xs uppercase tracking-wide text-gray-600">
-                                <tr><th class="w-14 px-4 py-3 text-center">Elegir</th><th class="px-4 py-3">Producto</th><th class="px-4 py-3">Ventas</th><th class="px-4 py-3">Estado Jumpseller</th><th class="px-4 py-3">Precio</th></tr>
+                                <tr><th class="w-14 px-4 py-3 text-center">Elegir</th><th class="px-4 py-3">Producto</th><th class="px-4 py-3">Ventas</th><th class="px-4 py-3">Estado Jumpseller</th><th class="px-4 py-3">Precio</th><th class="px-4 py-3">Comparar precio</th><th class="px-4 py-3">En oferta</th></tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100">
                                 <tr v-for="producto in productosPagina" :key="producto.id" class="hover:bg-gray-50" :class="producto.estado === 'disabled' ? 'opacity-60' : ''">
-                                    <td class="px-4 py-3 text-center"><Checkbox v-model:checked="form.ids" :value="producto.id" :disabled="producto.estado === 'disabled'" /></td>
+                                    <td class="px-4 py-3 text-center"><Checkbox v-model:checked="form.ids" :value="producto.id" /></td>
                                     <td class="px-4 py-3"><div class="flex min-w-[320px] items-center gap-3"><img v-if="producto.imagen" :src="producto.imagen" :alt="producto.nombre" class="h-14 w-14 rounded-xl border border-gray-100 object-cover" /><div v-else class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-500"><i class="fa-solid fa-gamepad"></i></div><div><p class="font-black text-gray-900">{{ producto.nombre }}</p><p class="text-xs text-gray-400">Jumpseller #{{ producto.id }}</p></div></div></td>
                                     <td class="px-4 py-3"><span class="inline-flex rounded-lg px-3 py-1.5 font-black" :class="producto.ventas ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'">{{ producto.ventas }}</span><p class="mt-1 text-xs text-gray-400">{{ producto.ventas === 1 ? 'venta histórica' : 'ventas históricas' }}</p></td>
                                     <td class="px-4 py-3"><span class="inline-flex rounded-lg px-3 py-1.5 text-xs font-black" :class="estadoClase(producto.estado)">{{ estadoTexto(producto.estado) }}</span></td>
                                     <td class="px-4 py-3 font-bold text-gray-900">{{ precio(producto.precio) }}</td>
+                                    <td class="px-4 py-3"><div v-if="producto.tiene_precio_comparacion" class="flex flex-col gap-1"><span v-for="comparacion in producto.precios_comparacion" :key="comparacion" class="font-bold text-gray-900">{{ precio(comparacion) }}</span></div><span v-else class="text-gray-400">Sin comparar precio</span></td>
+                                    <td class="px-4 py-3"><span class="inline-flex rounded-lg px-3 py-1.5 text-xs font-black" :class="producto.en_oferta ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-500'">{{ producto.en_oferta ? 'Sí' : 'No' }}</span></td>
                                 </tr>
-                                <tr v-if="!productosPagina.length"><td colspan="5" class="px-6 py-16 text-center text-gray-500"><i class="fa-solid fa-box-open mb-3 block text-4xl text-gray-300"></i><p class="font-bold text-gray-700">No hay productos con este filtro</p><p class="mt-1 text-sm">Cambia el historial de ventas o limpia la búsqueda.</p></td></tr>
+                                <tr v-if="!productosPagina.length"><td colspan="7" class="px-6 py-16 text-center text-gray-500"><i class="fa-solid fa-box-open mb-3 block text-4xl text-gray-300"></i><p class="font-bold text-gray-700">No hay productos con este filtro</p><p class="mt-1 text-sm">Cambia los filtros o limpia la búsqueda.</p></td></tr>
                             </tbody>
                         </table>
                     </div>

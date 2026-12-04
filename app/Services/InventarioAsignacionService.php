@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\CodigoVerificacion;
 use App\Models\CorreoJuego;
 use App\Models\Notificaciones;
 use App\Models\Pedido;
@@ -234,16 +233,13 @@ class InventarioAsignacionService
         $cuentas = $query->orderBy('id')->lockForUpdate()->get();
 
         foreach ($cuentas as $cuenta) {
-            $tieneCodigos = CodigoVerificacion::query()
-                ->where('id_correo_juego', $cuenta->id)
-                ->exists();
+            $tieneCodigos = $cuenta->consultaCodigosAplicables()->exists();
 
             if (! $tieneCodigos) {
                 return [$cuenta, null, $licencia];
             }
 
-            $codigo = CodigoVerificacion::query()
-                ->where('id_correo_juego', $cuenta->id)
+            $codigo = $cuenta->consultaCodigosAplicables()
                 ->where('disponible', 1)
                 ->where('respaldo', 0)
                 ->orderBy('id')

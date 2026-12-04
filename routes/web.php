@@ -124,6 +124,7 @@ Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function ()
     Route::patch('/productos-sincronizar', [ProductosJumpsellerController::class, 'sincronizarProductosUpdate'])->name('productos-sincronizar.update');
     Route::get('/productos-jumpseller/actividad', [ProductosJumpsellerActividadController::class, 'index'])->name('productos-jumpseller.actividad');
     Route::patch('/productos-jumpseller/desactivar', [ProductosJumpsellerActividadController::class, 'desactivar'])->name('productos-jumpseller.desactivar');
+    Route::patch('/productos-jumpseller/activar', [ProductosJumpsellerActividadController::class, 'activar'])->name('productos-jumpseller.activar');
 
     require __DIR__.'/pedidos.php';
 });

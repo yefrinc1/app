@@ -424,29 +424,39 @@ class CorreoJuegoController extends Controller
         $filtros['alcance'] = $filtros['alcance'] ?: 'disponibles';
 
         $base = CorreoJuego::query()
-            ->when($filtros['alcance'] === 'disponibles', fn ($query) => $query->where(function ($subquery) {
-                $subquery->where('primaria_ps4', '<', 2)
-                    ->orWhere('primaria_ps5', '<', 2)
-                    ->orWhere('secundaria', 0);
-            }))
+            ->when($filtros['alcance'] === 'disponibles', fn ($query) => $query
+                ->where('disponible', 1)
+                ->where(function ($subquery) {
+                    $subquery->where('primaria_ps4', '<', 2)
+                        ->orWhere('primaria_ps5', '<', 2)
+                        ->orWhere('secundaria', 0);
+                }))
             ->when($filtros['search'] !== '', fn ($query) => $query->where('juego', 'like', "%{$filtros['search']}%"))
-            ->when($filtros['disponibilidad'] === 'con_cupos', fn ($query) => $query->where(function ($subquery) {
-                $subquery->where('primaria_ps4', '<', 2)->orWhere('primaria_ps5', '<', 2)->orWhere('secundaria', 0);
+            ->when($filtros['disponibilidad'] === 'con_cupos', fn ($query) => $query
+                ->where('disponible', 1)
+                ->where(function ($subquery) {
+                    $subquery->where('primaria_ps4', '<', 2)->orWhere('primaria_ps5', '<', 2)->orWhere('secundaria', 0);
+                }))
+            ->when($filtros['disponibilidad'] === 'sin_cupos', fn ($query) => $query->where(function ($subquery) {
+                $subquery->where('disponible', 0)
+                    ->orWhere(function ($cupos) {
+                        $cupos->where('primaria_ps4', '>=', 2)
+                            ->where('primaria_ps5', '>=', 2)
+                            ->where('secundaria', '>', 0);
+                    });
             }))
-            ->when($filtros['disponibilidad'] === 'sin_cupos', fn ($query) => $query
-                ->where('primaria_ps4', '>=', 2)->where('primaria_ps5', '>=', 2)->where('secundaria', '>', 0))
-            ->when($filtros['disponibilidad'] === 'ps4', fn ($query) => $query->where('primaria_ps4', '<', 2))
-            ->when($filtros['disponibilidad'] === 'ps5', fn ($query) => $query->where('primaria_ps5', '<', 2))
-            ->when($filtros['disponibilidad'] === 'secundaria', fn ($query) => $query->where('secundaria', 0));
+            ->when($filtros['disponibilidad'] === 'ps4', fn ($query) => $query->where('disponible', 1)->where('primaria_ps4', '<', 2))
+            ->when($filtros['disponibilidad'] === 'ps5', fn ($query) => $query->where('disponible', 1)->where('primaria_ps5', '<', 2))
+            ->when($filtros['disponibilidad'] === 'secundaria', fn ($query) => $query->where('disponible', 1)->where('secundaria', 0));
 
         $resumen = (clone $base)->selectRaw("COUNT(*) cuentas, COUNT(DISTINCT juego) juegos,
-            SUM(GREATEST(0, 2 - primaria_ps4)) cupos_primaria_ps4,
-            SUM(GREATEST(0, 2 - primaria_ps5)) cupos_primaria_ps5,
-            SUM(CASE WHEN secundaria = 0 THEN 1 ELSE 0 END) cupos_secundaria,
+            SUM(CASE WHEN disponible = 1 THEN GREATEST(0, 2 - primaria_ps4) ELSE 0 END) cupos_primaria_ps4,
+            SUM(CASE WHEN disponible = 1 THEN GREATEST(0, 2 - primaria_ps5) ELSE 0 END) cupos_primaria_ps5,
+            SUM(CASE WHEN disponible = 1 AND secundaria = 0 THEN 1 ELSE 0 END) cupos_secundaria,
             SUM(COALESCE(precio_cop, 0)) valor_inventario")->first();
 
         $puedeVerDatos = $request->user()->can('inventario.datos.completos');
-        $columnas = ['id', 'id_correo_madre', 'es_cuenta_madre', 'juego', 'primaria_ps4', 'primaria_ps5', 'secundaria', 'precio_cop', 'created_at'];
+        $columnas = ['id', 'id_correo_madre', 'es_cuenta_madre', 'juego', 'primaria_ps4', 'primaria_ps5', 'secundaria', 'disponible', 'precio_cop', 'created_at'];
         if ($puedeVerDatos) {
             array_push($columnas, 'correo', 'contrasena');
         }
@@ -463,9 +473,10 @@ class CorreoJuegoController extends Controller
         $imagenes = DB::table('juegos')->whereNotNull('url_imagen')->get(['nombre', 'url_imagen'])
             ->keyBy(fn ($juego) => mb_strtolower(trim($juego->nombre)));
         $correos->getCollection()->transform(function (CorreoJuego $correo) use ($imagenes) {
-            $correo->setAttribute('cupos_primaria_ps4', max(0, 2 - (int) $correo->primaria_ps4));
-            $correo->setAttribute('cupos_primaria_ps5', max(0, 2 - (int) $correo->primaria_ps5));
-            $correo->setAttribute('cupo_secundaria', (int) $correo->secundaria === 0 ? 1 : 0);
+            $habilitada = (bool) $correo->disponible;
+            $correo->setAttribute('cupos_primaria_ps4', $habilitada ? max(0, 2 - (int) $correo->primaria_ps4) : 0);
+            $correo->setAttribute('cupos_primaria_ps5', $habilitada ? max(0, 2 - (int) $correo->primaria_ps5) : 0);
+            $correo->setAttribute('cupo_secundaria', $habilitada && (int) $correo->secundaria === 0 ? 1 : 0);
             $correo->setAttribute('imagen', $imagenes->get(mb_strtolower(trim((string) $correo->juego)))?->url_imagen);
 
             return $correo;
