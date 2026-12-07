@@ -236,31 +236,44 @@ class JumpsellerPaidOrderService
         $lastName = trim((string) ($customer['surname'] ?? $billing['surname'] ?? ''));
         $name = trim($firstName.' '.$lastName) ?: 'Cliente Jumpseller';
 
-        $query = Cliente::withTrashed();
-        if ($email !== '') {
-            $query->where('email', $email);
-        } elseif ($phone) {
-            $query->whereIn('telefono', array_values(array_unique(array_filter([$phone, $fullPhone]))));
-        } else {
-            $query = null;
-        }
+        // El correo y el teléfono son identificadores alternativos. No se debe
+        // ignorar el teléfono solo porque Jumpseller haya enviado un correo.
+        $clientByEmail = $email !== ''
+            ? Cliente::withTrashed()->whereRaw('LOWER(email) = ?', [$email])->first()
+            : null;
+        $clientByPhone = $fullPhone
+            ? $this->findClientByPhone($fullPhone)
+            : null;
+        $client = $clientByEmail ?? $clientByPhone;
 
-        $client = $query?->first();
         if ($client) {
             if ($client->trashed()) {
                 $client->restore();
             }
 
-            $clientData = [
-                'nombre' => $client->nombre ?: $name,
-                'email' => $client->email ?: ($email ?: null),
-            ];
-            $storedPhone = preg_replace('/\D+/', '', (string) $client->telefono) ?: null;
-            if ($phone && (! $storedPhone || in_array($storedPhone, [$phone, $fullPhone], true))) {
+            $clientData = [];
+            if ($this->isBlank($client->nombre) && $name !== 'Cliente Jumpseller') {
+                $clientData['nombre'] = $name;
+            }
+            if ($this->isBlank($client->email) && $email !== '') {
+                $emailBelongsToAnotherClient = Cliente::withTrashed()
+                    ->whereKeyNot($client->id)
+                    ->whereRaw('LOWER(email) = ?', [$email])
+                    ->exists();
+
+                if (! $emailBelongsToAnotherClient) {
+                    $clientData['email'] = $email;
+                }
+            }
+
+            $storedFullPhone = $this->storedFullPhone($client);
+            if ($phone && (! $storedFullPhone || $storedFullPhone === $fullPhone)) {
                 $clientData['codigo_pais'] = $countryCode;
                 $clientData['telefono'] = $phone;
             }
-            $client->fill($clientData)->save();
+            if ($clientData !== []) {
+                $client->fill($clientData)->save();
+            }
 
             return $client;
         }
@@ -272,6 +285,55 @@ class JumpsellerPaidOrderService
             'email' => $email ?: null,
             'notas' => 'Creado automáticamente desde Jumpseller.',
         ]);
+    }
+
+    private function findClientByPhone(string $fullPhone): ?Cliente
+    {
+        // Hay registros antiguos con +57 dentro de telefono, otros con el
+        // indicativo separado y algunos con espacios o guiones. Se comparan en
+        // formato canónico para reutilizarlos sin alterar el número real.
+        foreach (Cliente::withTrashed()
+            ->whereNotNull('telefono')
+            ->where('telefono', '!=', '')
+            ->orderBy('id')
+            ->cursor() as $candidate) {
+            if ($this->storedFullPhone($candidate) === $fullPhone) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private function storedFullPhone(Cliente $client): ?string
+    {
+        $phone = preg_replace('/\D+/', '', (string) $client->telefono) ?: null;
+        $countryCode = preg_replace('/\D+/', '', (string) $client->codigo_pais) ?: null;
+
+        if (! $phone) {
+            return null;
+        }
+
+        if (str_starts_with($phone, '00')) {
+            $phone = substr($phone, 2);
+        }
+
+        if (strlen($phone) === 12 && str_starts_with($phone, '57')) {
+            return $phone;
+        }
+
+        if ($countryCode) {
+            return str_starts_with($phone, $countryCode) && strlen($phone) > 10
+                ? $phone
+                : $countryCode.$phone;
+        }
+
+        return strlen($phone) === 10 ? '57'.$phone : $phone;
+    }
+
+    private function isBlank(mixed $value): bool
+    {
+        return trim((string) ($value ?? '')) === '';
     }
 
     private function normalizePhone(mixed $value): array

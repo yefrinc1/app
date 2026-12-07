@@ -28,7 +28,17 @@ const campos = [
     { nombre: 'usuario', etiqueta: 'Instagram' },
     { nombre: 'email', etiqueta: 'Correo de contacto' },
 ];
-const tablas = { pedidos: 'Pedidos', ventas: 'Ventas', instalacion_evidencias: 'Evidencias de garantía', portal_juego_accesos: 'Accesos a juegos', portal_codigo_solicitudes: 'Códigos del portal' };
+const tablas = {
+    pedidos: 'Pedidos',
+    ventas: 'Ventas',
+    instalacion_evidencias: 'Evidencias de garantía',
+    portal_juego_accesos: 'Accesos a juegos',
+    portal_codigo_solicitudes: 'Códigos del portal',
+    puntos_canjes: 'Canjes de MR Puntos',
+    puntos_movimientos: 'Movimientos de MR Puntos',
+    puntos_evidencias: 'Evidencias de MR Puntos',
+    puntos_progresos: 'Misiones de MR Puntos',
+};
 const form = useForm({
     principal_id: null, duplicado_id: null, firma: '',
     selecciones: { nombre: 'principal', telefono: 'principal', usuario: 'principal', email: 'principal' },

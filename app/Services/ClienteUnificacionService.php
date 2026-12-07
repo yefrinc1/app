@@ -11,7 +11,17 @@ use Illuminate\Validation\ValidationException;
 
 class ClienteUnificacionService
 {
-    private const TABLAS = ['pedidos', 'ventas', 'instalacion_evidencias', 'portal_juego_accesos', 'portal_codigo_solicitudes'];
+    private const TABLAS = [
+        'pedidos',
+        'ventas',
+        'instalacion_evidencias',
+        'portal_juego_accesos',
+        'portal_codigo_solicitudes',
+        'puntos_canjes',
+        'puntos_movimientos',
+        'puntos_evidencias',
+        'puntos_progresos',
+    ];
     private const CAMPOS = ['nombre', 'codigo_pais', 'telefono', 'usuario', 'email', 'notas'];
 
     public function vistaPrevia(int $principalId, int $duplicadoId): array
@@ -177,8 +187,10 @@ class ClienteUnificacionService
             $antes = ['principal' => $this->datos($principal), 'duplicado' => $this->datos($duplicado)];
             $transferidas = [];
             foreach (self::TABLAS as $tabla) {
-                $transferidas[$tabla] = $this->consultaRelacionCliente($tabla, $duplicado->id)
-                    ->update(['cliente_id' => $principal->id]);
+                $transferidas[$tabla] = $tabla === 'puntos_progresos'
+                    ? $this->transferirProgresosPuntos($principal->id, $duplicado->id)
+                    : $this->consultaRelacionCliente($tabla, $duplicado->id)
+                        ->update(['cliente_id' => $principal->id]);
             }
 
             $userId = $principal->user_id ?: $duplicado->user_id;
@@ -215,5 +227,56 @@ class ClienteUnificacionService
 
             return $principal->id;
         }, 3);
+    }
+
+    private function transferirProgresosPuntos(int $principalId, int $duplicadoId): int
+    {
+        if (! Schema::hasTable('puntos_progresos')) {
+            return 0;
+        }
+
+        $progresos = DB::table('puntos_progresos')
+            ->where('cliente_id', $duplicadoId)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($progresos as $progreso) {
+            $claveOriginal = (string) $progreso->clave_periodo;
+            $claveNormalizada = preg_replace_callback(
+                '/^(visita|oferta):'.preg_quote((string) $duplicadoId, '/').':/',
+                fn (array $coincidencia) => $coincidencia[1].':'.$principalId.':',
+                $claveOriginal
+            ) ?? $claveOriginal;
+
+            if ($claveNormalizada !== $claveOriginal) {
+                $existente = DB::table('puntos_progresos')
+                    ->where('clave_periodo', $claveNormalizada)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existente) {
+                    // Para una misma misión diaria se conserva un solo progreso.
+                    // Si el duplicado ya fue reclamado y el principal no, se
+                    // conserva el reclamado; en los demás casos prevalece el del
+                    // cliente principal. Los movimientos ya otorgados se mantienen
+                    // como historial y pasan al saldo unificado.
+                    if ($progreso->estado === 'reclamado' && $existente->estado !== 'reclamado') {
+                        DB::table('puntos_progresos')->where('id', $existente->id)->delete();
+                    } else {
+                        DB::table('puntos_progresos')->where('id', $progreso->id)->delete();
+                        continue;
+                    }
+                }
+            }
+
+            DB::table('puntos_progresos')->where('id', $progreso->id)->update([
+                'cliente_id' => $principalId,
+                'clave_periodo' => $claveNormalizada,
+                'updated_at' => now(),
+            ]);
+        }
+
+        return $progresos->count();
     }
 }

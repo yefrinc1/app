@@ -114,4 +114,84 @@ class JumpsellerPaidOrderServiceTest extends TestCase
             'pedido_id' => $pedido->id,
         ]);
     }
+
+    public function test_it_reuses_client_by_phone_when_email_is_new_and_completes_missing_data(): void
+    {
+        $user = User::factory()->create();
+        config()->set('services.jumpseller.system_user_id', $user->id);
+        config()->set('services.jumpseller.options', [
+            'account' => 10,
+            'primary' => 11,
+            'secondary' => 12,
+            'console' => 20,
+            'ps4' => 21,
+            'ps5' => 22,
+        ]);
+
+        $this->mock(JumpsellerApiService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('getProductoId')->once()->with(101)->andReturn([
+                'product' => [
+                    'id' => 101,
+                    'name' => 'Juego de prueba',
+                    'variants' => [[
+                        'id' => 201,
+                        'price' => 50000,
+                        'options' => [
+                            ['product_option_id' => 10, 'product_option_value_id' => 11],
+                            ['product_option_id' => 20, 'product_option_value_id' => 22],
+                        ],
+                    ]],
+                ],
+            ]);
+        });
+
+        $clienteExistente = Cliente::create([
+            'nombre' => null,
+            'codigo_pais' => '+57',
+            'telefono' => '(300) 765-4321',
+            'email' => null,
+        ]);
+
+        $event = JumpsellerWebhookEvent::create([
+            'event' => 'order_paid',
+            'store_code' => 'mrjuegoz',
+            'external_order_id' => 98766,
+            'status' => 'processing',
+            'received_at' => now(),
+            'payload' => [
+                'order' => [
+                    'id' => 98766,
+                    'created_at' => '2026-12-07T10:30:00-05:00',
+                    'updated_at' => '2026-12-07T10:35:00-05:00',
+                    'currency' => 'COP',
+                    'total' => 50000,
+                    'payment_method_name' => 'Mercado Pago',
+                    'customer' => [
+                        'name' => 'Laura',
+                        'surname' => 'Gómez',
+                        'email' => 'laura@example.com',
+                        'phone' => '+57 300 765 4321',
+                    ],
+                    'products' => [[
+                        'id' => 101,
+                        'variant_id' => 201,
+                        'qty' => 1,
+                        'price' => 50000,
+                    ]],
+                ],
+            ],
+        ]);
+
+        $pedido = app(JumpsellerPaidOrderService::class)->process($event);
+
+        $this->assertSame($clienteExistente->id, $pedido->cliente_id);
+        $this->assertDatabaseCount('clientes', 1);
+        $this->assertDatabaseHas('clientes', [
+            'id' => $clienteExistente->id,
+            'nombre' => 'Laura Gómez',
+            'codigo_pais' => '57',
+            'telefono' => '3007654321',
+            'email' => 'laura@example.com',
+        ]);
+    }
 }
