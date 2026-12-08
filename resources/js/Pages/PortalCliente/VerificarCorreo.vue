@@ -98,7 +98,7 @@ const continuar = () => router.visit(route('portal.index'));
 
 <template>
     <Head title="Verifica tu correo · MRJUEGOZ" />
-    <PortalClienteLayout>
+    <PortalClienteLayout :mostrar-navegacion="false">
         <section class="mx-auto max-w-xl rounded-2xl border border-white/10 bg-white/5 p-6 shadow-xl sm:p-8">
             <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-500/15 text-3xl text-blue-300"><i class="fa-solid fa-envelope-circle-check"></i></div>
             <h1 class="mt-5 text-center text-2xl font-black">Confirma tu correo</h1>

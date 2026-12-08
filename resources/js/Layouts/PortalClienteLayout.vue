@@ -2,6 +2,9 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
+const props = defineProps({
+    mostrarNavegacion: { type: Boolean, default: true },
+});
 const page = usePage();
 const usuario = computed(() => page.props.auth?.user);
 const navidadActiva = computed(() => new Date().getMonth() === 11);
@@ -29,6 +32,7 @@ watch(() => page.props.auth?.mr_puntos, (saldo) => {
     saldoPuntos.value = Number(saldo || 0);
 });
 onMounted(() => {
+    if (!props.mostrarNavegacion) return;
     window.addEventListener('mr-puntos:actualizado', recibirSaldo);
     document.addEventListener('visibilitychange', actualizarAlVolver);
     intervaloSaldo = window.setInterval(consultarSaldo, 30000);
@@ -91,7 +95,7 @@ const claseEnlace = (activo) => [
                         </div>
                     </Link>
 
-                    <nav class="hidden items-center gap-1 sm:flex">
+                    <nav v-if="mostrarNavegacion" class="hidden items-center gap-1 sm:flex">
                         <Link :href="route('portal.index')" :class="claseEnlace(enJuegos)">
                             <i class="fa-solid fa-gamepad"></i>Mis juegos
                         </Link>
@@ -119,7 +123,7 @@ const claseEnlace = (activo) => [
                     </div>
                 </div>
 
-                <nav class="flex gap-1 pb-3 sm:hidden">
+                <nav v-if="mostrarNavegacion" class="flex gap-1 pb-3 sm:hidden">
                     <Link :href="route('portal.index')" :class="claseEnlace(enJuegos)">
                         <i class="fa-solid fa-gamepad"></i>Mis juegos
                     </Link>
