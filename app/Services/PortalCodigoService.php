@@ -24,11 +24,12 @@ class PortalCodigoService
         $mostrarInstalacion = $estadoGarantia !== 'activa' && ! $saltarEvidencia && ! $ultimaCliente && filled($cuenta['codigo_instalacion']);
         $hayStock = $this->hayStock($cuenta['correo_juego_id']);
         $esPrimaria = $this->esPrimaria($cuenta);
+        $permiteCodigo = $this->permiteCodigo($cuenta);
         $visible = $mostrarInstalacion ? $cuenta['codigo_instalacion'] : $solicitudHoy?->codigo;
 
         // Puede haberse agotado desde otro flujo (venta, asignación o generación
         // interna). Si un cliente llega al portal sin stock, la alerta debe quedar.
-        if ($esPrimaria && $cuenta['correo_juego_id'] && ! $hayStock) {
+        if ($permiteCodigo && $cuenta['correo_juego_id'] && ! $hayStock) {
             $this->notificarFaltaCodigos($cuenta['correo_juego_id']);
         }
 
@@ -36,9 +37,10 @@ class PortalCodigoService
             'visible' => $visible,
             'es_instalacion' => $mostrarInstalacion,
             'es_primaria' => $esPrimaria,
+            'permite_codigo' => $permiteCodigo,
             'solicitado_at' => $solicitudHoy?->created_at?->toIso8601String(),
-            'puede_solicitar' => $esPrimaria && (bool) $cuenta['correo_juego_id'] && $hayStock && ! $yaPidioHoy,
-            'sin_stock' => $esPrimaria && (bool) $cuenta['correo_juego_id'] && ! $hayStock,
+            'puede_solicitar' => $permiteCodigo && (bool) $cuenta['correo_juego_id'] && $hayStock && ! $yaPidioHoy,
+            'sin_stock' => $permiteCodigo && (bool) $cuenta['correo_juego_id'] && ! $hayStock,
             'tiene_correo' => (bool) $cuenta['correo_juego_id'],
         ];
     }
@@ -47,9 +49,9 @@ class PortalCodigoService
     {
         $cuenta = $this->cuenta($clienteId, $origen, $id);
 
-        if (! $this->esPrimaria($cuenta)) {
+        if (! $this->permiteCodigo($cuenta)) {
             throw ValidationException::withMessages([
-                'codigo' => 'En una cuenta secundaria el candado se quita con el video. No necesitas un código nuevo.',
+                'codigo' => 'Este tipo de cuenta no permite generar códigos de verificación.',
             ]);
         }
 
@@ -170,6 +172,11 @@ class PortalCodigoService
     private function esPrimaria(array $cuenta): bool
     {
         return Str::lower((string) ($cuenta['tipo_cuenta'] ?? '')) === 'primaria';
+    }
+
+    private function permiteCodigo(array $cuenta): bool
+    {
+        return in_array(Str::lower((string) ($cuenta['tipo_cuenta'] ?? '')), ['primaria', 'secundaria'], true);
     }
 
     private function ultimaSolicitudCliente(int $clienteId, array $cuenta): ?PortalCodigoSolicitud

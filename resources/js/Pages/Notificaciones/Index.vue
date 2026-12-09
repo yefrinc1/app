@@ -96,6 +96,29 @@ const formatearFecha = (fecha) => {
         minute: '2-digit',
     }).format(new Date(fecha));
 };
+
+const mensajeConJuego = (notificacion) => {
+    const mensaje = String(notificacion.mensaje || '');
+    const juego = String(notificacion.juego || '').trim();
+
+    if (!juego) {
+        return { antes: mensaje, despues: '' };
+    }
+
+    const posicion = mensaje.toLocaleLowerCase('es-CO').indexOf(juego.toLocaleLowerCase('es-CO'));
+
+    if (posicion >= 0) {
+        return {
+            antes: mensaje.slice(0, posicion),
+            despues: mensaje.slice(posicion + juego.length),
+        };
+    }
+
+    return {
+        antes: `${mensaje}${mensaje ? ' ' : ''}para el juego `,
+        despues: '',
+    };
+};
 </script>
 
 <template>
@@ -200,8 +223,8 @@ const formatearFecha = (fecha) => {
                                             </Link>
                                         </template>
 
-                                        <template v-else-if="notificacion.tipo == 'agotado_juego'">
-                                            {{ notificacion.mensaje }} para el juego
+                                        <template v-else-if="notificacion.juego">
+                                            {{ mensajeConJuego(notificacion).antes }}
                                             <Link
                                                 :href="route('consultar-inventario', { search: notificacion.juego, alcance: 'todas', orden: 'juego' })"
                                                 class="inline-flex items-center gap-1 font-bold text-red-700 underline decoration-red-300 underline-offset-2 transition hover:text-red-900"
@@ -210,11 +233,7 @@ const formatearFecha = (fecha) => {
                                                 {{ notificacion.juego }}
                                                 <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
                                             </Link>
-                                        </template>
-
-                                        <template v-else-if="notificacion.tipo == 'crear_juego'">
-                                            {{ notificacion.mensaje }} para el juego
-                                            <strong class="text-gray-900">{{ notificacion.juego }}</strong>
+                                            {{ mensajeConJuego(notificacion).despues }}
                                         </template>
 
                                         <template v-else>
