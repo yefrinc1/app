@@ -154,6 +154,13 @@ const menuSections = computed(() => [
                 permission: 'inventario.rotacion.ver',
             },
             {
+                label: 'Secundarias en Jumpseller',
+                icon: '🔀',
+                route: 'inventario.secundarias.index',
+                active: 'inventario.secundarias.*',
+                permission: 'inventario.consultar',
+            },
+            {
                 label: 'Titulos de juegos',
                 icon: '🎮',
                 route: 'juegos.index',

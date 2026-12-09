@@ -10,12 +10,12 @@ import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import FormSelect from '@/Pages/Pedidos/Components/FormSelect.vue';
 import FormTextarea from '@/Pages/Pedidos/Components/FormTextarea.vue';
 import SectionCard from '@/Pages/Pedidos/Components/SectionCard.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import Swal from 'sweetalert2';
 import 'sweetalert2/dist/sweetalert2.min.css';
 
-const props = defineProps({ resumen: Object, misiones: Array, recompensas: Array, evidencias: Array, canjes: Array });
+const props = defineProps({ resumen: Object, misiones: Array, recompensas: Array, evidencias: Array, canjes: Array, topClientes: Array });
 const tab = ref('evidencias');
 const misionEditando = ref(null);
 const premioEditando = ref(null);
@@ -39,9 +39,12 @@ const tabs = [
     ['evidencias','Evidencias','fa-solid fa-camera'], ['canjes','Canjes','fa-solid fa-gift'],
     ['misiones','Misiones','fa-solid fa-list-check'], ['premios','Premios','fa-solid fa-trophy'],
     ['ajustes','Ajustar saldo','fa-solid fa-sliders'],
+    ['top','Top 10 clientes','fa-solid fa-ranking-star'],
 ];
 const contacto = c => c?.nombre || c?.usuario || c?.telefono || c?.email || `Cliente #${c?.id}`;
 const fecha = v => new Date(v).toLocaleString('es-CO', { dateStyle:'medium', timeStyle:'short' });
+const numero = v => new Intl.NumberFormat('es-CO').format(Number(v || 0));
+const clasePosicion = posicion => ({ 1:'bg-amber-100 text-amber-700 ring-amber-300', 2:'bg-slate-200 text-slate-700 ring-slate-300', 3:'bg-orange-100 text-orange-700 ring-orange-300' }[posicion] || 'bg-gray-100 text-gray-600 ring-gray-200');
 const estadoClase = estado => ({ en_revision:'bg-blue-100 text-blue-800', aprobada:'bg-emerald-100 text-emerald-800', rechazada:'bg-red-100 text-red-800', pendiente:'bg-amber-100 text-amber-800', entregado:'bg-emerald-100 text-emerald-800', cancelado:'bg-gray-200 text-gray-700' }[estado] || 'bg-gray-100 text-gray-700');
 
 watch(busquedaCliente, valor => {
@@ -90,6 +93,28 @@ const accion = async (ruta,titulo,texto,campo=null) => {
 <div v-if="tab==='premios'" class="grid gap-6 lg:grid-cols-[400px_1fr]"><form @submit.prevent="guardarPremio"><SectionCard :title="premioEditando?'Editar premio':'Nuevo premio'" description="Define el beneficio, su costo y disponibilidad." icon="fa-solid fa-trophy text-red-500"><div class="space-y-4"><div><InputLabel for="p-nombre" value="Nombre"/><TextInput id="p-nombre" v-model="premio.nombre" required class="mt-1 block w-full"/><InputError class="mt-2" :message="premio.errors.nombre"/></div><FormTextarea id="p-descripcion" v-model="premio.descripcion" label="Descripción" :error="premio.errors.descripcion" required/><div><InputLabel for="p-icono" value="Icono Font Awesome"/><TextInput id="p-icono" v-model="premio.icono" class="mt-1 block w-full"/></div><div class="grid gap-4 sm:grid-cols-2"><div><InputLabel for="p-costo" value="Costo en puntos"/><TextInput id="p-costo" v-model="premio.costo_puntos" type="number" min="1" required class="mt-1 block w-full"/><InputError class="mt-2" :message="premio.errors.costo_puntos"/></div><div><InputLabel for="p-stock" value="Stock (vacío = ilimitado)"/><TextInput id="p-stock" v-model="premio.stock" type="number" min="0" class="mt-1 block w-full"/></div></div><label class="flex items-center gap-2 rounded-xl border bg-gray-50 px-4 py-3 text-sm font-semibold"><input v-model="premio.activa" type="checkbox" class="rounded text-red-600 focus:ring-red-500"/>Premio activo</label><div class="flex gap-2"><DangerButton type="submit" class="flex-1" :disabled="premio.processing"><i class="fa-solid fa-floppy-disk"></i>{{premioEditando?'Guardar cambios':'Crear premio'}}</DangerButton><PrimaryButton v-if="premioEditando" type="button" @click="cancelarPremio">Cancelar</PrimaryButton></div></div></SectionCard></form><div class="grid content-start gap-4 md:grid-cols-2"><article v-for="x in recompensas" :key="x.id" class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition hover:border-red-200 hover:shadow-md"><div class="flex items-start gap-3"><div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-red-50 to-amber-100 text-red-600"><i :class="x.icono"></i></div><div><p class="font-black text-gray-900">{{x.nombre}}</p><p class="mt-1 text-sm text-gray-500">{{x.descripcion}}</p></div></div><div class="mt-4 flex items-center justify-between border-t pt-3"><div><p class="font-black text-amber-600">{{x.costo_puntos}} puntos</p><p class="text-xs text-gray-400">Stock: {{x.stock??'Ilimitado'}} · {{x.activa?'Activo':'Inactivo'}}</p></div><PrimaryButton type="button" @click="editarPremio(x)"><i class="fa-solid fa-pen mr-2"></i>Editar</PrimaryButton></div></article></div></div>
 
 <form v-if="tab==='ajustes'" class="mx-auto max-w-2xl" @submit.prevent="guardarAjuste"><SectionCard title="Ajustar saldo manualmente" description="Busca y selecciona al cliente antes de sumar o descontar puntos." icon="fa-solid fa-sliders text-red-500"><div class="space-y-5"><div v-if="clienteSeleccionado" class="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p class="font-black text-emerald-900"><i class="fa-solid fa-circle-check mr-2"></i>{{contacto(clienteSeleccionado)}}</p><p class="mt-1 text-sm text-emerald-700">{{clienteSeleccionado.telefono||'Sin teléfono'}} · {{clienteSeleccionado.email||clienteSeleccionado.usuario||'Sin contacto adicional'}}</p><p class="mt-2 text-sm font-black text-emerald-800">Saldo actual: {{clienteSeleccionado.saldo_puntos}} puntos</p></div><PrimaryButton type="button" @click="quitarCliente">Cambiar cliente</PrimaryButton></div><div v-else class="relative"><InputLabel for="a-cliente" value="Buscar cliente"/><TextInput id="a-cliente" v-model="busquedaCliente" class="mt-1 block w-full" autocomplete="off" placeholder="Nombre, teléfono, Instagram o correo..."/><p v-if="buscandoCliente" class="mt-2 text-sm font-semibold text-gray-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Buscando...</p><div v-if="clientesEncontrados.length" class="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border bg-white p-1 shadow-xl"><button v-for="c in clientesEncontrados" :key="c.id" type="button" class="flex w-full items-center justify-between gap-4 rounded-lg p-3 text-left hover:bg-red-50" @click="seleccionarCliente(c)"><span><span class="block font-bold text-gray-900">{{contacto(c)}}</span><span class="mt-1 block text-xs text-gray-500">{{c.telefono||'Sin teléfono'}} · {{c.email||c.usuario||'Sin dato adicional'}}</span></span><span class="shrink-0 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-700">{{c.saldo_puntos}} pts</span></button></div><p v-if="!buscandoCliente&&busquedaCliente.trim().length>=2&&!clientesEncontrados.length" class="mt-2 text-sm text-gray-500">No se encontraron clientes.</p><InputError class="mt-2" :message="ajuste.errors.cliente_id"/></div><div><InputLabel for="a-puntos" value="Puntos a ajustar"/><TextInput id="a-puntos" v-model="ajuste.puntos" type="number" required class="mt-1 block w-full" placeholder="50 para sumar o -50 para descontar"/><p class="mt-1 text-xs text-gray-500">Usa un valor positivo para sumar o negativo para descontar.</p><InputError class="mt-2" :message="ajuste.errors.puntos"/></div><FormTextarea id="a-motivo" v-model="ajuste.motivo" label="Motivo del ajuste" :error="ajuste.errors.motivo" placeholder="Explica por qué se realiza este ajuste" required :minlength="5"/><DangerButton type="submit" class="w-full" :disabled="ajuste.processing||!clienteSeleccionado"><i class="fa-solid fa-floppy-disk"></i>Registrar ajuste</DangerButton></div></SectionCard></form>
+
+<SectionCard v-if="tab==='top'" title="Top 10 de clientes con más puntos" description="Ranking calculado con el saldo actual de todos los movimientos de MR Puntos." icon="fa-solid fa-ranking-star text-amber-500">
+    <div class="overflow-hidden rounded-2xl border border-gray-100">
+        <div v-if="topClientes.length" class="divide-y divide-gray-100">
+            <article v-for="(cliente, indice) in topClientes" :key="cliente.id" class="grid gap-4 p-4 transition hover:bg-amber-50/40 sm:grid-cols-[56px_minmax(0,1fr)_auto] sm:items-center">
+                <div class="flex h-11 w-11 items-center justify-center rounded-full text-lg font-black ring-2" :class="clasePosicion(indice+1)">
+                    <i v-if="indice===0" class="fa-solid fa-crown"></i><span v-else>{{indice+1}}</span>
+                </div>
+                <div class="min-w-0">
+                    <Link :href="route('clientes.show',cliente.id)" class="font-black text-gray-900 hover:text-red-600 hover:underline">{{contacto(cliente)}}</Link>
+                    <p class="mt-1 truncate text-sm text-gray-500">{{cliente.telefono ? '+'+(cliente.codigo_pais||'')+' '+cliente.telefono : (cliente.email||cliente.usuario||'Sin contacto')}}</p>
+                    <p class="mt-1 text-xs text-gray-400">Ganados: {{numero(cliente.puntos_ganados)}} · Canjeados: {{numero(cliente.puntos_canjeados)}} · Actividad: {{fecha(cliente.ultima_actividad)}}</p>
+                </div>
+                <div class="justify-self-start rounded-2xl bg-gradient-to-r from-amber-100 to-yellow-50 px-4 py-3 text-left sm:justify-self-end sm:text-right">
+                    <p class="text-2xl font-black text-amber-700">{{numero(cliente.saldo_puntos)}}</p>
+                    <p class="text-xs font-bold uppercase tracking-wide text-amber-600">MR Puntos</p>
+                </div>
+            </article>
+        </div>
+        <div v-else class="p-12 text-center text-gray-500"><i class="fa-solid fa-ranking-star mb-3 text-3xl text-gray-300"></i><p>Todavía no hay clientes con saldo positivo.</p></div>
+    </div>
+</SectionCard>
 
 </div></template></LayoutPageHeader>
 

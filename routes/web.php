@@ -4,6 +4,7 @@ use App\Http\Controllers\AdministracionAccesosController;
 use App\Http\Controllers\AdminMrPuntosController;
 use App\Http\Controllers\AgregarUsuarioController;
 use App\Http\Controllers\AnalisisDemandaController;
+use App\Http\Controllers\AuditoriaSecundariasJumpsellerController;
 use App\Http\Controllers\CierreCajaController;
 use App\Http\Controllers\CodigoVerificacionController;
 use App\Http\Controllers\CorreoCreacionCompletaController;
@@ -124,6 +125,7 @@ Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function ()
     Route::get('/inventario/analisis-demanda/{juego}', [AnalisisDemandaController::class, 'show'])->name('inventario.analisis.show');
     Route::get('/inventario/rotacion', [RotacionInventarioController::class, 'index'])->name('inventario.rotacion.index');
     Route::get('/inventario/rotacion/exportar', [RotacionInventarioController::class, 'exportar'])->name('inventario.rotacion.exportar');
+    Route::get('/inventario/secundarias-jumpseller', [AuditoriaSecundariasJumpsellerController::class, 'index'])->name('inventario.secundarias.index');
     Route::get('/estadistica-juegos', [EstadisticaController::class, 'estadisticaJuegos'])->name('estadistica-juegos');
     Route::get('/resumen-mensual', [EstadisticaController::class, 'resumenMensual'])->name('resumen-mensual');
     Route::get('/productos-oferta-jumpseller', [ProductosJumpsellerController::class, 'index'])->name('productos-oferta-jumpseller');

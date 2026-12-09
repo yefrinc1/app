@@ -32,7 +32,31 @@ class AdminMrPuntosController extends Controller
             'recompensas'=>PuntosRecompensa::orderBy('orden')->get(),
             'evidencias'=>PuntosEvidencia::with(['cliente:id,nombre,telefono,usuario,email','mision:id,titulo,puntos'])->latest()->limit(50)->get()->map(fn($e)=>array_merge($e->toArray(),['archivo_url'=>route('mr-puntos.admin.evidencias.archivo',$e)])),
             'canjes'=>PuntosCanje::with(['cliente:id,nombre,telefono,usuario,email','recompensa:id,nombre,icono'])->latest()->limit(50)->get(),
+            'topClientes'=>$this->topClientes(),
         ]);
+    }
+
+    private function topClientes()
+    {
+        $saldos = PuntosMovimiento::query()
+            ->select('cliente_id')
+            ->selectRaw('SUM(puntos) AS saldo_puntos')
+            ->selectRaw('SUM(CASE WHEN puntos > 0 THEN puntos ELSE 0 END) AS puntos_ganados')
+            ->selectRaw("SUM(CASE WHEN tipo = 'canje' THEN ABS(puntos) ELSE 0 END) AS puntos_canjeados")
+            ->selectRaw('MAX(created_at) AS ultima_actividad')
+            ->groupBy('cliente_id');
+
+        return Cliente::query()
+            ->joinSub($saldos, 'saldos', fn ($join) => $join->on('saldos.cliente_id', '=', 'clientes.id'))
+            ->where('saldos.saldo_puntos', '>', 0)
+            ->orderByDesc('saldos.saldo_puntos')
+            ->orderBy('clientes.id')
+            ->limit(10)
+            ->get([
+                'clientes.id', 'clientes.nombre', 'clientes.codigo_pais', 'clientes.telefono',
+                'clientes.usuario', 'clientes.email', 'saldos.saldo_puntos',
+                'saldos.puntos_ganados', 'saldos.puntos_canjeados', 'saldos.ultima_actividad',
+            ]);
     }
 
     public function buscarClientes(Request $request)

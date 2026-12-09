@@ -247,6 +247,43 @@ class MrPuntosServiceTest extends TestCase
             ]);
     }
 
+    public function test_el_administrador_ve_el_top_diez_ordenado_por_saldo_actual(): void
+    {
+        $admin = User::factory()->create();
+        Permission::firstOrCreate(['name'=>'puntos.ver','guard_name'=>'web']);
+        $admin->givePermissionTo('puntos.ver');
+        $segundo = Cliente::create(['nombre'=>'Segundo lugar']);
+        $primero = Cliente::create(['nombre'=>'Primer lugar']);
+
+        PuntosMovimiento::create([
+            'cliente_id'=>$this->cliente->id,'puntos'=>50,'tipo'=>'ganado',
+            'descripcion'=>'Saldo tercero','clave_idempotencia'=>'top-tercero',
+        ]);
+        PuntosMovimiento::create([
+            'cliente_id'=>$segundo->id,'puntos'=>100,'tipo'=>'ganado',
+            'descripcion'=>'Saldo segundo','clave_idempotencia'=>'top-segundo',
+        ]);
+        PuntosMovimiento::create([
+            'cliente_id'=>$primero->id,'puntos'=>200,'tipo'=>'ganado',
+            'descripcion'=>'Saldo primero','clave_idempotencia'=>'top-primero',
+        ]);
+        PuntosMovimiento::create([
+            'cliente_id'=>$primero->id,'puntos'=>-25,'tipo'=>'canje',
+            'descripcion'=>'Canje primero','clave_idempotencia'=>'top-canje-primero',
+        ]);
+
+        $this->actingAs($admin)->get(route('mr-puntos.admin.index'))
+            ->assertOk()
+            ->assertInertia(fn(Assert $pagina)=>$pagina
+                ->component('MrPuntos/Index')
+                ->has('topClientes',3)
+                ->where('topClientes.0.id',$primero->id)
+                ->where('topClientes.0.saldo_puntos','175')
+                ->where('topClientes.0.puntos_ganados','200')
+                ->where('topClientes.0.puntos_canjeados','25')
+                ->where('topClientes.1.id',$segundo->id));
+    }
+
     public function test_el_cliente_ve_sus_misiones_y_los_endpoints_no_duplican_puntos(): void
     {
         $usuario=User::factory()->create(['email_verified_at'=>now()]);

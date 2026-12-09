@@ -230,8 +230,13 @@ class JumpsellerPaidOrderService
     {
         $customer = is_array($order['customer'] ?? null) ? $order['customer'] : [];
         $billing = is_array($order['billing_address'] ?? null) ? $order['billing_address'] : [];
+        $shipping = is_array($order['shipping_address'] ?? null) ? $order['shipping_address'] : [];
         $email = mb_strtolower(trim((string) ($customer['email'] ?? $billing['email'] ?? '')));
-        [$countryCode, $phone, $fullPhone] = $this->normalizePhone($customer['phone'] ?? $billing['phone'] ?? null);
+        [$countryCode, $phone, $fullPhone] = $this->normalizePhone(
+            $customer['phone'] ?? $billing['phone'] ?? $shipping['phone'] ?? null,
+            $customer['phone_prefix'] ?? $billing['phone_prefix'] ?? $shipping['phone_prefix'] ?? null,
+            $billing['country_code'] ?? $shipping['country_code'] ?? null,
+        );
         $firstName = trim((string) ($customer['name'] ?? $billing['name'] ?? ''));
         $lastName = trim((string) ($customer['surname'] ?? $billing['surname'] ?? ''));
         $name = trim($firstName.' '.$lastName) ?: 'Cliente Jumpseller';
@@ -336,11 +341,13 @@ class JumpsellerPaidOrderService
         return trim((string) ($value ?? '')) === '';
     }
 
-    private function normalizePhone(mixed $value): array
+    private function normalizePhone(mixed $value, mixed $prefix = null, mixed $countryIso = null): array
     {
         $raw = trim((string) ($value ?? ''));
         $international = preg_match('/^(?:\+|00)/', $raw) === 1;
         $digits = preg_replace('/\D+/', '', $raw) ?: null;
+        $prefixDigits = preg_replace('/\D+/', '', (string) ($prefix ?? '')) ?: null;
+        $countryCode = $prefixDigits ?: $this->callingCodeForCountry($countryIso);
 
         if (! $digits) {
             return [null, null, null];
@@ -350,19 +357,61 @@ class JumpsellerPaidOrderService
             $digits = substr($digits, 2);
         }
 
-        // La tienda opera en Colombia: Jumpseller puede enviar +57 seguido del número nacional.
-        if (strlen($digits) === 12 && str_starts_with($digits, '57')) {
-            return ['57', substr($digits, 2), $digits];
+        if ($international) {
+            $countryCode = $countryCode && str_starts_with($digits, $countryCode)
+                ? $countryCode
+                : $this->callingCodeFromInternationalNumber($digits);
         }
 
-        if ($international && strlen($digits) > 10) {
-            $prefixLength = strlen($digits) - 10;
-            if ($prefixLength >= 1 && $prefixLength <= 4) {
-                return [substr($digits, 0, $prefixLength), substr($digits, $prefixLength), $digits];
+        if ($countryCode) {
+            $phone = str_starts_with($digits, $countryCode)
+                && strlen($digits) >= strlen($countryCode) + 7
+                    ? substr($digits, strlen($countryCode))
+                    : $digits;
+
+            return [$countryCode, $phone, $countryCode.$phone];
+        }
+
+        // Compatibilidad con pedidos colombianos antiguos sin prefijo ni país.
+        return ['57', $digits, '57'.$digits];
+    }
+
+    private function callingCodeForCountry(mixed $countryIso): ?string
+    {
+        $country = Str::upper(trim((string) ($countryIso ?? '')));
+
+        return [
+            'AR' => '54', 'BO' => '591', 'BR' => '55', 'CA' => '1',
+            'CL' => '56', 'CO' => '57', 'CR' => '506', 'CU' => '53',
+            'DO' => '1', 'EC' => '593', 'ES' => '34', 'GT' => '502',
+            'HN' => '504', 'MX' => '52', 'NI' => '505', 'PA' => '507',
+            'PE' => '51', 'PR' => '1', 'PY' => '595', 'SV' => '503',
+            'US' => '1', 'UY' => '598', 'VE' => '58',
+        ][$country] ?? null;
+    }
+
+    private function callingCodeFromInternationalNumber(string $digits): ?string
+    {
+        // Se prueban primero los indicativos de tres dígitos para que +598
+        // nunca se interprete como un indicativo más corto.
+        $callingCodes = [
+            '598', '597', '596', '595', '594', '593', '592', '591', '590',
+            '509', '508', '507', '506', '505', '504', '503', '502', '501', '500',
+            '351', '350', '299', '298', '297',
+            '98', '95', '94', '93', '92', '91', '90', '86', '84', '82', '81',
+            '66', '65', '64', '63', '62', '61', '60', '58', '57', '56', '55',
+            '54', '53', '52', '51', '49', '48', '47', '46', '45', '44', '43',
+            '41', '40', '39', '36', '34', '33', '32', '31', '30', '27', '20',
+            '7', '1',
+        ];
+
+        foreach ($callingCodes as $callingCode) {
+            if (str_starts_with($digits, $callingCode)) {
+                return $callingCode;
             }
         }
 
-        return ['57', $digits, '57'.$digits];
+        return null;
     }
 
     private function money(mixed $value, string $field): float
