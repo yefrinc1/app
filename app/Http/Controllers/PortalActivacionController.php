@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Cliente;
 use App\Models\User;
 use App\Notifications\VerificarCorreoPortal;
-use App\Services\VincularVentasAntiguasService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
@@ -22,10 +21,6 @@ use Spatie\Permission\Models\Role;
 
 class PortalActivacionController extends Controller
 {
-    public function __construct(private VincularVentasAntiguasService $vinculador)
-    {
-    }
-
     public function show(string $token): Response|RedirectResponse
     {
         $cliente = $this->clienteValido($token);
@@ -116,8 +111,6 @@ class PortalActivacionController extends Controller
                 'portal_requiere_verificacion_email' => true,
             ])->save();
 
-            $this->vinculador->vincularCliente($cliente);
-
             return $user;
         });
 
@@ -131,6 +124,7 @@ class PortalActivacionController extends Controller
             $user->notify(new VerificarCorreoPortal);
         } catch (\Throwable $error) {
             report($error);
+
             return redirect()->route('portal.correo.notice')->with(
                 'portal_correo_error',
                 'Tu cuenta fue creada, pero no pudimos enviar el correo. Puedes reenviarlo desde esta pantalla.'

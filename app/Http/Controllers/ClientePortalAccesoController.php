@@ -3,15 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cliente;
-use App\Services\VincularVentasAntiguasService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ClientePortalAccesoController extends Controller
 {
-    public function __construct(private VincularVentasAntiguasService $vinculador)
+    public function __construct()
     {
         $this->middleware('can:clientes.editar');
     }
@@ -27,14 +25,10 @@ class ClientePortalAccesoController extends Controller
         $token = Str::random(64);
         $vence = now()->addHours(max(1, (int) config('portal_clientes.token_hours', 168)));
 
-        DB::transaction(function () use ($cliente, $token, $vence) {
-            $cliente->forceFill([
-                'portal_token_hash' => hash('sha256', $token),
-                'portal_token_expires_at' => $vence,
-            ])->save();
-
-            $this->vinculador->vincularCliente($cliente);
-        });
+        $cliente->forceFill([
+            'portal_token_hash' => hash('sha256', $token),
+            'portal_token_expires_at' => $vence,
+        ])->save();
 
         return response()->json([
             'url' => route('portal.activar.show', ['token' => $token]),
