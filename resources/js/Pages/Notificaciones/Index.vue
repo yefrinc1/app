@@ -246,7 +246,7 @@ const mensajeConJuego = (notificacion) => {
                                         <template v-else-if="notificacion.juego">
                                             {{ mensajeConJuego(notificacion).antes }}
                                             <Link
-                                                :href="route('consultar-inventario', { search: notificacion.juego, alcance: 'todas', orden: 'juego' })"
+                                                :href="route('consultar-inventario', { search: notificacion.juego, alcance: 'disponibles', orden: 'juego' })"
                                                 class="inline-flex items-center gap-1 font-bold text-red-700 underline decoration-red-300 underline-offset-2 transition hover:text-red-900"
                                                 title="Consultar el inventario de este juego"
                                             >
