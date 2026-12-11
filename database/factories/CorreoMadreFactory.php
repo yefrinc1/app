@@ -22,6 +22,7 @@ class CorreoMadreFactory extends Factory
             'contrasena' => Hash::make('password123'),
             'id_correo_principal' => $this->faker->numberBetween(1, 14),
             'saldo_usd' => $this->faker->randomNumber(3),
+            'moneda_saldo' => 'USD',
             'fecha_nacimiento' => $this->faker->date(),
             'disponible' =>  $this->faker->boolean(),
         ];

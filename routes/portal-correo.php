@@ -8,6 +8,8 @@ Route::get('/mi-cuenta/verificar-correo', [PortalCorreoVerificacionController::c
     ->name('portal.correo.notice');
 Route::post('/mi-cuenta/verificar-correo/reenviar', [PortalCorreoVerificacionController::class, 'send'])
     ->middleware('throttle:1,1')->name('portal.correo.enviar');
+Route::get('/mi-cuenta/verificar-correo/comprobar', [PortalCorreoVerificacionController::class, 'status'])
+    ->middleware('throttle:10,1')->name('portal.correo.estado');
 Route::get('/mi-cuenta/verificar-correo/{id}/{hash}', [PortalCorreoVerificacionController::class, 'verify'])
     ->whereNumber('id')->middleware('throttle:10,1')->name('portal.correo.verificar');
 

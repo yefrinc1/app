@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\InstalacionEvidencia;
+use App\Models\Juego;
 use App\Models\Notificaciones;
 use App\Models\PortalJuegoAcceso;
+use App\Notifications\ResultadoEvidenciaGarantia;
 use App\Services\MrPuntosService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -93,14 +96,16 @@ class InstalacionEvidenciaController extends Controller
                 $evidencia->cliente_id,
                 'evidencia_instalacion_aprobada',
                 'evidencia-instalacion:'.$evidencia->id,
-                ['motivo'=>'Evidencia de instalación aprobada'.($juego ? ': '.$juego : ''),'evidencia_id'=>$evidencia->id,'juego'=>$juego],
+                ['motivo' => 'Evidencia de instalación aprobada'.($juego ? ': '.$juego : ''), 'evidencia_id' => $evidencia->id, 'juego' => $juego],
                 'aprobacion'
             );
         } catch (\Throwable $error) {
             report($error);
         }
 
-        return back()->with('success', 'Evidencia aprobada. La garantía quedó activa y los puntos están disponibles para reclamar.');
+        $this->notificarResultadoAlCliente($evidencia->refresh());
+
+        return back()->with('success', 'Evidencia aprobada. La garantía quedó activa, los puntos están disponibles y el cliente recibirá un correo.');
     }
 
     public function rechazar(Request $request, InstalacionEvidencia $evidencia)
@@ -126,7 +131,9 @@ class InstalacionEvidenciaController extends Controller
             $this->cerrarNotificacionEvidencia($evidencia);
         });
 
-        return back()->with('success', 'La evidencia fue rechazada y el cliente podrá enviarla nuevamente.');
+        $this->notificarResultadoAlCliente($evidencia->refresh());
+
+        return back()->with('success', 'La evidencia fue rechazada. El cliente recibirá un correo para adjuntar una nueva.');
     }
 
     public function archivo(InstalacionEvidencia $evidencia): BinaryFileResponse
@@ -163,6 +170,53 @@ class InstalacionEvidenciaController extends Controller
         } catch (\Throwable) {
             // La revisión no debe fallar si el módulo de notificaciones no está disponible.
         }
+    }
+
+    private function notificarResultadoAlCliente(InstalacionEvidencia $evidencia): void
+    {
+        try {
+            $evidencia->loadMissing([
+                'cliente.cuentaPortal',
+                'pedidoEntrega.detalle:id,pedido_id,juego,tipo_cuenta,consola',
+                'venta.correoJuego:id,juego',
+            ]);
+
+            $usuario = $evidencia->cliente?->cuentaPortal;
+            if (! $usuario) {
+                return;
+            }
+
+            $detalle = $evidencia->pedidoEntrega?->detalle;
+            $venta = $evidencia->venta;
+            $origen = $evidencia->pedido_entrega_id ? 'pedido' : 'historica';
+            $idJuego = $evidencia->pedido_entrega_id ?: $evidencia->venta_id;
+            $nombreJuego = $detalle?->juego ?: $venta?->correoJuego?->juego ?: 'Juego digital';
+
+            if (! $idJuego) {
+                return;
+            }
+
+            $usuario->notify(new ResultadoEvidenciaGarantia(
+                aprobada: $evidencia->estado === 'aprobada',
+                juego: $nombreJuego,
+                tipoCuenta: $detalle?->tipo_cuenta ?: $venta?->tipo_cuenta ?: 'Cuenta digital',
+                consola: $detalle?->consola ?: $venta?->consola ?: 'PlayStation',
+                motivoRechazo: $evidencia->motivo_rechazo,
+                urlJuego: route('portal.juegos.show', [$origen, $idJuego]),
+                imagenJuego: $this->imagenDeJuego($nombreJuego),
+            ));
+        } catch (\Throwable $error) {
+            report($error);
+        }
+    }
+
+    private function imagenDeJuego(string $nombreJuego): ?string
+    {
+        $url = Juego::query()
+            ->whereRaw('LOWER(TRIM(nombre)) = ?', [Str::lower(trim($nombreJuego))])
+            ->value('url_imagen');
+
+        return is_string($url) && filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
     }
 
     private function presentar(InstalacionEvidencia $evidencia): array

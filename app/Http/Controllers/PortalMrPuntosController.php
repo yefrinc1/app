@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Notificaciones;
 use App\Models\PuntosEvidencia;
 use App\Models\PuntosMision;
 use App\Models\PuntosMovimiento;
@@ -10,6 +11,7 @@ use App\Models\PuntosRecompensa;
 use App\Services\MrPuntosService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -114,11 +116,21 @@ class PortalMrPuntosController extends Controller
         $datos = $request->validate(['archivo'=>['required','image','mimes:jpg,jpeg,png,webp','max:5120'],'comentario'=>['nullable','string','max:500']]);
         $archivo = $request->file('archivo');
         $ruta = $archivo->store("mr-puntos/{$cliente->id}", 'local');
-        PuntosEvidencia::create([
+        $evidencia = PuntosEvidencia::create([
             'cliente_id'=>$cliente->id,'mision_id'=>$mision->id,'clave_periodo'=>$clavePeriodo,'archivo_path'=>$ruta,
             'mime_type'=>$archivo->getMimeType(),'tamano_bytes'=>$archivo->getSize(),
             'comentario'=>$datos['comentario'] ?? null,'estado'=>'en_revision',
         ]);
+
+        try {
+            $nombreCliente = $cliente->nombre ?: $cliente->usuario ?: $cliente->telefono ?: $cliente->email ?: "Cliente #{$cliente->id}";
+            Notificaciones::create([
+                'tipo'=>'evidencia_mr_puntos',
+                'mensaje'=>Str::limit("Nueva evidencia de MR Puntos #{$evidencia->id} de {$nombreCliente} para la misión {$mision->titulo} (+{$mision->puntos} puntos).", 250),
+            ]);
+        } catch (\Throwable) {
+            // La evidencia no debe perderse si el módulo de notificaciones no está disponible.
+        }
         return back()->with('success','Evidencia enviada. Recibirás los puntos cuando sea aprobada.');
     }
 

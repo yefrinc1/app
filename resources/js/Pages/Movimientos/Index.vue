@@ -16,6 +16,7 @@ import FormTextarea from '@/Pages/Pedidos/Components/FormTextarea.vue';
 import FormSelect from '@/Pages/Pedidos/Components/FormSelect.vue';
 import Pagination from '@/Pages/Pedidos/Components/Pagination.vue';
 import SectionCard from '@/Pages/Pedidos/Components/SectionCard.vue';
+import { claseBadgeMonedaMadre, monedaMadreDe } from '@/Utils/monedaMadre';
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, Legend, LineElement, LinearScale, PointElement, Tooltip);
 
@@ -26,6 +27,7 @@ const props = defineProps({
     comparacion: Object,
     graficos: Object,
     periodo: Object,
+    descripciones: Object,
 });
 
 const filtrosForm = reactive({
@@ -38,7 +40,98 @@ const filtrosForm = reactive({
 });
 const modalAbierto = ref(false);
 const editando = ref(false);
-const form = useForm({ id: null, tipo: '', descripcion: '', valor: '', observaciones: '' });
+const form = useForm({ id: null, tipo: '', descripcion: '', valor: '', observaciones: '', cargar_saldo_madres: false, cargas_madres: [] });
+const busquedaMadre = ref('');
+const madresEncontradas = ref([]);
+const buscandoMadres = ref(false);
+const madresConsultadas = ref(false);
+const mostrarOpcionesMadres = ref(false);
+let temporizadorMadres;
+const descripcionesPorTipo = (tipo) => [...(props.descripciones?.[tipo] ?? [])];
+const descripcionesDisponibles = computed(() => {
+    const opciones = descripcionesPorTipo(form.tipo);
+    if (editando.value && form.descripcion && !opciones.includes(form.descripcion)) opciones.push(form.descripcion);
+    return opciones;
+});
+const esCargaMadres = computed(() => !editando.value && form.tipo === 'Egreso' && form.descripcion === 'Compra' && form.cargar_saldo_madres);
+const totalesCargaMoneda = computed(() => form.cargas_madres.reduce((totales, carga) => {
+    const monedaSaldo = carga.moneda_saldo || 'USD';
+    totales[monedaSaldo] = (totales[monedaSaldo] || 0) + Number(carga.saldo_moneda || 0);
+    return totales;
+}, {}));
+const resumenTotalesMoneda = computed(() => Object.entries(totalesCargaMoneda.value)
+    .map(([monedaSaldo, total]) => `${Number(total.toFixed(2))} ${monedaSaldo}`)
+    .join(' + '));
+const totalCargaCop = computed(() => form.cargas_madres.reduce((total, carga) => total + Number(carga.saldo_cop || 0), 0));
+const observacionCargaMadres = computed(() => {
+    const cantidad = form.cargas_madres.length;
+    if (!cantidad) return 'Agrega las madres y sus saldos para generar la descripción.';
+    if (cantidad === 1) {
+        const carga = form.cargas_madres[0];
+        return `Compra saldo madre #${carga.madre_id} · ${Number(carga.saldo_moneda || 0)} ${carga.moneda_saldo || 'USD'} · ${moneda(carga.saldo_cop)}`;
+    }
+    return `Compra saldo ${cantidad} madres · ${resumenTotalesMoneda.value} · ${moneda(totalCargaCop.value)}`;
+});
+const limpiarCargaMadres = () => {
+    form.cargar_saldo_madres = false;
+    form.cargas_madres = [];
+    busquedaMadre.value = '';
+    madresEncontradas.value = [];
+    madresConsultadas.value = false;
+    mostrarOpcionesMadres.value = false;
+};
+const cambiarTipoFormulario = () => {
+    if (!descripcionesPorTipo(form.tipo).includes(form.descripcion)) {
+        form.descripcion = '';
+    }
+    limpiarCargaMadres();
+};
+const cambiarDescripcionFormulario = () => {
+    if (form.tipo !== 'Egreso' || form.descripcion !== 'Compra') limpiarCargaMadres();
+};
+const consultarMadresDisponibles = async (termino = '') => {
+    mostrarOpcionesMadres.value = true;
+    buscandoMadres.value = true;
+    try {
+        const { data } = await axios.get(route('movimientos.madres.buscar'), { params: termino ? { q: termino } : {} });
+        const seleccionadas = new Set(form.cargas_madres.map((carga) => Number(carga.madre_id)));
+        madresEncontradas.value = data.filter((madre) => !seleccionadas.has(Number(madre.id)));
+    } catch (_) {
+        madresEncontradas.value = [];
+    } finally {
+        buscandoMadres.value = false;
+        madresConsultadas.value = true;
+    }
+};
+const cambiarCargaSaldoMadres = () => {
+    if (!form.cargar_saldo_madres) {
+        limpiarCargaMadres();
+        return;
+    }
+    consultarMadresDisponibles();
+};
+const buscarMadres = () => {
+    clearTimeout(temporizadorMadres);
+    const termino = busquedaMadre.value.trim();
+    if (!termino) {
+        consultarMadresDisponibles();
+        return;
+    }
+    if (termino.length < 2) {
+        madresEncontradas.value = [];
+        return;
+    }
+    temporizadorMadres = setTimeout(async () => {
+        await consultarMadresDisponibles(termino);
+    }, 300);
+};
+const agregarMadre = (madre) => {
+    if (form.cargas_madres.some((carga) => Number(carga.madre_id) === Number(madre.id))) return;
+    form.cargas_madres.push({ madre_id: madre.id, correo: madre.correo, moneda_saldo: madre.moneda_saldo || 'USD', saldo_actual_moneda: madre.saldo_usd, saldo_actual_cop: madre.saldo_cop, saldo_moneda: '', saldo_cop: '' });
+    busquedaMadre.value = '';
+    madresEncontradas.value = madresEncontradas.value.filter((opcion) => Number(opcion.id) !== Number(madre.id));
+};
+const quitarMadre = (indice) => form.cargas_madres.splice(indice, 1);
 
 const params = () => Object.fromEntries(Object.entries(filtrosForm).filter(([, valor]) => valor !== '' && valor !== null));
 let temporizador;
@@ -62,6 +155,10 @@ const abrirCrear = () => {
     editando.value = false;
     form.reset();
     form.clearErrors();
+    busquedaMadre.value = '';
+    madresEncontradas.value = [];
+    madresConsultadas.value = false;
+    mostrarOpcionesMadres.value = false;
     modalAbierto.value = true;
 };
 const abrirEditar = (movimiento) => {
@@ -73,6 +170,8 @@ const abrirEditar = (movimiento) => {
         descripcion: movimiento.descripcion,
         valor: movimiento.valor,
         observaciones: movimiento.observaciones ?? '',
+        cargar_saldo_madres: false,
+        cargas_madres: [],
     });
     modalAbierto.value = true;
 };
@@ -80,8 +179,15 @@ const cerrarModal = () => {
     modalAbierto.value = false;
     form.reset();
     form.clearErrors();
+    busquedaMadre.value = '';
+    madresEncontradas.value = [];
+    madresConsultadas.value = false;
+    mostrarOpcionesMadres.value = false;
 };
 const guardar = () => {
+    if (esCargaMadres.value) {
+        form.valor = totalCargaCop.value;
+    }
     const opciones = {
         preserveScroll: true,
         onSuccess: () => {
@@ -113,6 +219,7 @@ const moneda = (valor) => new Intl.NumberFormat('es-CO', { style: 'currency', cu
 const fecha = (valor) => valor ? new Date(valor).toLocaleDateString('es-CO', { dateStyle: 'medium' }) : '';
 const claseTipo = (tipo) => ({ Ingreso: 'bg-green-100 text-green-800', Egreso: 'bg-red-100 text-red-800', 'Retiro Utilidades': 'bg-amber-100 text-amber-800' }[tipo] ?? 'bg-gray-100 text-gray-800');
 const iconoTipo = (tipo) => ({ Ingreso: 'fa-arrow-trend-up', Egreso: 'fa-arrow-trend-down', 'Retiro Utilidades': 'fa-money-bill-transfer' }[tipo] ?? 'fa-circle-info');
+const esCargaSaldoRegistrada = (movimiento) => movimiento.tipo === 'Egreso' && (String(movimiento.descripcion).startsWith('Compra saldo ') || (movimiento.descripcion === 'Compra' && String(movimiento.observaciones || '').startsWith('Compra saldo ')));
 const textoVariacion = (valor) => `${valor > 0 ? '+' : ''}${valor}%`;
 const claseVariacion = (valor, inverso = false) => {
     const favorable = inverso ? valor <= 0 : valor >= 0;
@@ -219,7 +326,7 @@ const opcionesDona = { responsive: true, maintainAspectRatio: false, plugins: { 
                                     <td class="px-4 py-3 text-base font-black" :class="movimiento.tipo === 'Ingreso' ? 'text-green-700' : movimiento.tipo === 'Egreso' ? 'text-red-700' : 'text-amber-700'">{{ moneda(movimiento.valor) }}</td>
                                     <td class="px-4 py-3"><p class="max-w-sm whitespace-normal text-gray-600">{{ movimiento.observaciones || 'Sin observaciones' }}</p></td>
                                     <td class="px-4 py-3"><span class="whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700"><i class="fa-regular fa-calendar mr-1"></i>{{ fecha(movimiento.created_at) }}</span></td>
-                                    <td class="px-4 py-3"><div class="flex justify-end gap-2"><SecondaryButton type="button" class="h-9 w-9 justify-center !p-0" aria-label="Editar" @click="abrirEditar(movimiento)"><i class="fa-solid fa-pen"></i></SecondaryButton><DangerButton type="button" class="h-9 w-9 justify-center !p-0" aria-label="Eliminar" @click="eliminar(movimiento)"><i class="fa-solid fa-trash"></i></DangerButton></div></td>
+                                    <td class="px-4 py-3"><div v-if="!esCargaSaldoRegistrada(movimiento)" class="flex justify-end gap-2"><SecondaryButton type="button" class="h-9 w-9 justify-center !p-0" aria-label="Editar" @click="abrirEditar(movimiento)"><i class="fa-solid fa-pen"></i></SecondaryButton><DangerButton type="button" class="h-9 w-9 justify-center !p-0" aria-label="Eliminar" @click="eliminar(movimiento)"><i class="fa-solid fa-trash"></i></DangerButton></div><span v-else class="flex justify-end text-xs font-bold text-amber-700" title="Actualizó saldos de madres"><i class="fa-solid fa-lock mr-1"></i>Automático</span></td>
                                 </tr>
                                 <tr v-if="movimientos.data.length === 0"><td colspan="5" class="px-6 py-16 text-center text-gray-500"><i class="fa-solid fa-receipt mb-3 block text-4xl text-gray-300"></i><p class="font-bold text-gray-700">No hay movimientos en este período</p><p class="mt-1 text-sm">Prueba otro filtro o registra un movimiento.</p></td></tr>
                             </tbody>
@@ -232,9 +339,75 @@ const opcionesDona = { responsive: true, maintainAspectRatio: false, plugins: { 
             <Modal :show="modalAbierto" @close="cerrarModal">
                 <form class="p-6" @submit.prevent="guardar">
                     <div><p class="text-xs font-bold uppercase tracking-wide text-red-600">Finanzas</p><h2 class="mt-1 text-xl font-black text-gray-900">{{ editando ? 'Editar movimiento' : 'Nuevo movimiento' }}</h2></div>
-                    <div class="mt-6"><InputLabel for="movimiento-tipo" value="Tipo" /><select id="movimiento-tipo" v-model="form.tipo" class="mt-1 block w-full rounded-xl border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500"><option value="">Selecciona un tipo</option><option value="Ingreso">Ingreso</option><option value="Egreso">Egreso</option><option value="Retiro Utilidades">Retiro de utilidades</option></select><InputError class="mt-2" :message="form.errors.tipo" /></div>
-                    <div class="mt-5"><InputLabel for="movimiento-descripcion" value="Descripción" /><TextInput id="movimiento-descripcion" v-model="form.descripcion" class="mt-1 block w-full" maxlength="150" placeholder="Ej. Publicidad, compra de cuenta..." /><InputError class="mt-2" :message="form.errors.descripcion" /></div>
-                    <div class="mt-5"><InputLabel for="movimiento-valor" value="Valor en COP" /><TextInput id="movimiento-valor" v-model="form.valor" type="number" min="1" class="mt-1 block w-full" /><InputError class="mt-2" :message="form.errors.valor" /></div>
+                    <div class="mt-6"><InputLabel for="movimiento-tipo" value="Tipo" /><select id="movimiento-tipo" v-model="form.tipo" class="mt-1 block w-full rounded-xl border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500" @change="cambiarTipoFormulario"><option value="">Selecciona un tipo</option><option value="Ingreso">Ingreso</option><option value="Egreso">Egreso</option><option value="Retiro Utilidades">Retiro de utilidades</option></select><InputError class="mt-2" :message="form.errors.tipo" /></div>
+                    <div class="mt-5">
+                        <FormSelect id="movimiento-descripcion" v-model="form.descripcion" label="Descripción" :error="form.errors.descripcion" :disabled="!form.tipo" required @change="cambiarDescripcionFormulario">
+                            <option value="">{{ form.tipo ? 'Selecciona una descripción' : 'Primero selecciona el tipo' }}</option>
+                            <option v-for="descripcion in descripcionesDisponibles" :key="descripcion" :value="descripcion">{{ descripcion }}</option>
+                        </FormSelect>
+                    </div>
+                    <div v-if="!editando && form.tipo === 'Egreso' && form.descripcion === 'Compra'" class="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                        <label class="flex cursor-pointer items-start gap-3">
+                            <input v-model="form.cargar_saldo_madres" type="checkbox" class="mt-1 rounded border-amber-400 text-red-600 focus:ring-red-500" @change="cambiarCargaSaldoMadres" />
+                            <span><span class="block font-black text-amber-950">Cargar esta compra como saldo a madres</span><span class="mt-1 block text-sm text-amber-800">El egreso y los saldos COP/USD o COP/TRY de las madres se actualizarán al guardar.</span></span>
+                        </label>
+                    </div>
+
+                    <div v-if="esCargaMadres" class="mt-5 space-y-4 rounded-2xl border border-red-100 bg-red-50/40 p-4">
+                        <div>
+                            <InputLabel for="buscar-madre-movimiento" value="Agregar madres" />
+                            <div class="relative">
+                                <TextInput id="buscar-madre-movimiento" v-model="busquedaMadre" class="mt-1 block w-full" autocomplete="off" placeholder="Filtra las madres disponibles por correo..." @input="buscarMadres" @focus="!busquedaMadre && consultarMadresDisponibles()" />
+                                <div v-if="buscandoMadres" class="absolute right-3 top-3 text-gray-400"><i class="fa-solid fa-spinner fa-spin"></i></div>
+                                <div v-if="mostrarOpcionesMadres && madresEncontradas.length" class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border bg-white p-1 shadow-xl">
+                                    <div class="sticky top-0 flex items-center justify-between gap-3 bg-white px-3 py-2">
+                                        <p class="text-xs font-black uppercase tracking-wide text-gray-400">Madres disponibles</p>
+                                        <button type="button" class="rounded-lg px-2 py-1 text-xs font-bold text-gray-500 hover:bg-gray-100 hover:text-gray-800" @click="mostrarOpcionesMadres = false"><i class="fa-solid fa-xmark mr-1"></i>Cerrar</button>
+                                    </div>
+                                    <button v-for="madre in madresEncontradas" :key="madre.id" type="button" class="flex w-full items-center justify-between gap-3 rounded-lg p-3 text-left hover:bg-red-50" @click="agregarMadre(madre)">
+                                        <span><span class="block font-bold text-gray-900">#{{ madre.id }} · {{ madre.correo }}</span><span class="mt-1 block text-xs text-gray-500">Saldo actual: {{ madre.saldo_usd }} {{ monedaMadreDe(madre.moneda_saldo) }} · {{ moneda(madre.saldo_cop) }}</span></span>
+                                        <i class="fa-solid fa-plus text-red-600"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <p v-if="mostrarOpcionesMadres && madresConsultadas && !buscandoMadres && !madresEncontradas.length && busquedaMadre.trim().length !== 1" class="mt-2 rounded-xl border border-dashed border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+                                <i class="fa-solid fa-circle-info mr-2 text-amber-600"></i>
+                                <template v-if="busquedaMadre.trim().length >= 2">No se encontraron madres disponibles con ese correo.</template>
+                                <template v-else-if="form.cargas_madres.length">Ya agregaste todas las madres disponibles.</template>
+                                <template v-else>No hay madres disponibles para seleccionar.</template>
+                            </p>
+                            <p v-else-if="mostrarOpcionesMadres && busquedaMadre.trim().length === 1" class="mt-2 text-xs font-semibold text-gray-500">Escribe al menos 2 caracteres para filtrar.</p>
+                        </div>
+
+                        <div v-if="form.cargas_madres.length" class="space-y-3">
+                            <article v-for="(carga, indice) in form.cargas_madres" :key="carga.madre_id" class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <p class="flex flex-wrap items-center gap-2 font-black text-gray-900">
+                                            #{{ carga.madre_id }} · {{ carga.correo }}
+                                            <span class="rounded-lg px-2 py-0.5 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(carga.moneda_saldo)">{{ monedaMadreDe(carga.moneda_saldo) }}</span>
+                                        </p>
+                                        <p class="mt-1 text-xs text-gray-500">Actual: {{ carga.saldo_actual_moneda }} {{ monedaMadreDe(carga.moneda_saldo) }} · {{ moneda(carga.saldo_actual_cop) }}</p>
+                                    </div>
+                                    <button type="button" class="flex h-8 w-8 items-center justify-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="Quitar madre" @click="quitarMadre(indice)"><i class="fa-solid fa-xmark"></i></button>
+                                </div>
+                                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                                    <div><InputLabel :for="`carga-moneda-${indice}`" :value="`Saldo a cargar (${carga.moneda_saldo})`" /><TextInput :id="`carga-moneda-${indice}`" v-model="carga.saldo_moneda" type="number" min="0.01" step="0.01" class="mt-1 block w-full" placeholder="0.00" /><InputError class="mt-1" :message="form.errors[`cargas_madres.${indice}.saldo_moneda`]" /></div>
+                                    <div><InputLabel :for="`carga-cop-${indice}`" value="Valor pagado (COP)" /><TextInput :id="`carga-cop-${indice}`" v-model="carga.saldo_cop" type="number" min="1" step="1" class="mt-1 block w-full" placeholder="0" /><InputError class="mt-1" :message="form.errors[`cargas_madres.${indice}.saldo_cop`]" /></div>
+                                </div>
+                            </article>
+                        </div>
+                        <p v-else class="rounded-xl border border-dashed border-gray-300 bg-white p-4 text-center text-sm text-gray-500">Busca y agrega al menos una madre.</p>
+
+                        <div class="rounded-xl bg-gray-900 p-4 text-white">
+                            <p class="text-xs font-bold uppercase tracking-wide text-gray-400">Observación que se guardará</p>
+                            <p class="mt-1 font-black">{{ observacionCargaMadres }}</p>
+                            <div class="mt-3 flex flex-wrap gap-4 text-sm"><span v-for="(total, monedaSaldo) in totalesCargaMoneda" :key="monedaSaldo"><b>{{ Number(total.toFixed(2)) }}</b> {{ monedaSaldo }}</span><span><b>{{ moneda(totalCargaCop) }}</b> COP</span></div>
+                        </div>
+                        <InputError :message="form.errors.cargas_madres" />
+                    </div>
+
+                    <div class="mt-5"><InputLabel for="movimiento-valor" value="Valor en COP" /><TextInput id="movimiento-valor" :model-value="String(esCargaMadres ? totalCargaCop : form.valor)" type="number" min="1" class="mt-1 block w-full" :disabled="esCargaMadres" @update:model-value="form.valor = $event" /><p v-if="esCargaMadres" class="mt-1 text-xs text-gray-500">Se calcula sumando el valor COP de todas las madres.</p><InputError class="mt-2" :message="form.errors.valor" /></div>
                     <div class="mt-5">
                         <FormTextarea
                             id="movimiento-observaciones"

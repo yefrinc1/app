@@ -12,6 +12,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import Checkbox from '@/Components/Checkbox.vue';
+import { claseBadgeMonedaMadre, etiquetaMonedaMadre, monedaMadreDe } from '@/Utils/monedaMadre';
 
 const confirmingCorreoEditar = ref(false);
 const correoInput = ref(null);
@@ -30,6 +31,7 @@ const form = useForm({
     disponible: '',
     fecha_nacimiento: '',
     saldo_usd: '',
+    moneda_saldo: 'USD',
     saldo_cop: '',
 });
 
@@ -46,12 +48,13 @@ if (props.mensaje_correo_creado != '') {
     });
 }
 
-const editarModal = (id, contrasena, disponible, fecha_nacimiento, saldo_usd, saldo_cop) => {
+const editarModal = (id, contrasena, disponible, fecha_nacimiento, saldo_usd, moneda_saldo, saldo_cop) => {
     form.id = id;
     form.contrasena = contrasena;
     form.disponible = disponible == 1 ? true : false;
     form.fecha_nacimiento = new Date(fecha_nacimiento).toISOString().split('T')[0];
     form.saldo_usd = saldo_usd;
+    form.moneda_saldo = monedaMadreDe(moneda_saldo);
     form.saldo_cop = saldo_cop;
     confirmingCorreoEditar.value = true;
     nextTick(() => correoInput.value.focus());
@@ -134,7 +137,7 @@ const sumarSaldo = (tipo) => {
         form.saldo_usd = (
             parseFloat(form.saldo_usd) || 0
         ) + (
-            parseFloat(prompt('¿Cuánto quieres sumar al saldo USD?')) || 0
+            parseFloat(prompt(`¿Cuánto quieres sumar al saldo ${form.moneda_saldo}?`)) || 0
         );
 
         form.saldo_usd = formatearSaldo(form.saldo_usd);
@@ -194,7 +197,7 @@ const sumarSaldo = (tipo) => {
                                     <td class="sticky right-0 bg-white px-4 py-2 z-10">
                                         <div class="flex flex-col items-center gap-2">
                                             <SecondaryButton class="w-8 h-8 flex items-center justify-center"
-                                                @click="editarModal(correo.id, correo.contrasena, correo.disponible, correo.fecha_nacimiento, correo.saldo_usd, correo.saldo_cop)">
+                                                @click="editarModal(correo.id, correo.contrasena, correo.disponible, correo.fecha_nacimiento, correo.saldo_usd, correo.moneda_saldo, correo.saldo_cop)">
                                                 <i class="fa-solid fa-user-pen"></i>
                                             </SecondaryButton>
 
@@ -241,8 +244,8 @@ const sumarSaldo = (tipo) => {
                                     </td>
                                     <td class="px-4 py-2">
                                         <div class="inline-flex flex-col gap-1">
-                                            <div class="bg-gradient-to-r from-yellow-100 to-yellow-200 text-yellow-900 px-3 py-1 rounded-lg text-xs font-bold shadow-sm">
-                                                USD {{ formatearSaldo(correo.saldo_usd) }}
+                                            <div class="rounded-lg px-3 py-1 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(correo.moneda_saldo)">
+                                                {{ monedaMadreDe(correo.moneda_saldo) }} {{ formatearSaldo(correo.saldo_usd) }}
                                             </div>
 
                                             <div class="bg-gradient-to-r from-green-100 to-green-200 text-green-900 px-3 py-1 rounded-lg text-xs font-bold shadow-sm">
@@ -325,7 +328,23 @@ const sumarSaldo = (tipo) => {
 
                     <div class="mt-6 flex items-end gap-2">
                         <div class="w-full">
-                            <InputLabel for="saldo_usd" value="Saldo USD" />
+                            <InputLabel for="moneda_saldo" value="Moneda de la madre" />
+                            <select id="moneda_saldo" v-model="form.moneda_saldo" class="mt-1 block w-full rounded-xl border-gray-300 font-semibold shadow-sm focus:border-red-500 focus:ring-red-500">
+                                <option value="USD">USD · Dólar estadounidense</option>
+                                <option value="TRY">TRY · Lira turca</option>
+                            </select>
+                            <p class="mt-2">
+                                <span class="inline-flex rounded-lg px-3 py-1 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(form.moneda_saldo)">
+                                    Esta madre usa {{ etiquetaMonedaMadre(form.moneda_saldo) }}
+                                </span>
+                            </p>
+                            <InputError :message="form.errors.moneda_saldo" class="mt-2" />
+                        </div>
+                    </div>
+
+                    <div class="mt-6 flex items-end gap-2">
+                        <div class="w-full">
+                            <InputLabel for="saldo_usd" :value="`Saldo ${form.moneda_saldo}`" />
                             <TextInput id="saldo_usd" ref="saldo_usd" v-model="form.saldo_usd" type="text"
                                 class="mt-1 block w-full" autocomplete="saldo_usd"/>
                             <InputError :message="form.errors.saldo_usd" class="mt-2" />

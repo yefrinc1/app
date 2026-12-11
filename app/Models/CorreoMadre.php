@@ -13,7 +13,17 @@ class CorreoMadre extends Model
 
     protected $guarded = [];
 
+    protected $attributes = [
+        'moneda_saldo' => 'USD',
+    ];
+
     public const CUPO_HIJOS = 6;
+    public const MONEDAS_SALDO = ['USD', 'TRY'];
+
+    public function getMonedaSaldoAttribute($value): string
+    {
+        return strtoupper((string) $value) === 'TRY' ? 'TRY' : 'USD';
+    }
 
     public function correosJuegos()
     {

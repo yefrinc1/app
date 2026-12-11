@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use App\Models\Cliente;
-use Illuminate\Database\QueryException;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\Hash;
+use App\Models\User;
 use App\Notifications\VerificarCorreoPortal;
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class PortalCorreoVerificacionController extends Controller
@@ -25,13 +26,14 @@ class PortalCorreoVerificacionController extends Controller
     private function cliente(Request $request)
     {
         abort_unless($request->user()->hasRole('cliente'), 403);
+
         return $request->user()->cliente()->firstOrFail();
     }
 
     public function notice(Request $request)
     {
         $cliente = $this->cliente($request);
-        if (!$cliente->portal_requiere_verificacion_email || $request->user()->hasVerifiedEmail()) {
+        if (! $cliente->portal_requiere_verificacion_email || $request->user()->hasVerifiedEmail()) {
             return redirect()->route('portal.index');
         }
 
@@ -45,7 +47,7 @@ class PortalCorreoVerificacionController extends Controller
     public function send(Request $request)
     {
         $cliente = $this->cliente($request);
-        if (!$cliente->portal_requiere_verificacion_email || $request->user()->hasVerifiedEmail()) {
+        if (! $cliente->portal_requiere_verificacion_email || $request->user()->hasVerifiedEmail()) {
             return redirect()->route('portal.index');
         }
 
@@ -56,15 +58,26 @@ class PortalCorreoVerificacionController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'No pudimos enviar el correo. Tu cuenta sigue creada; intenta reenviarlo o comunícate con soporte.'], 422);
             }
+
             return back()->with('portal_correo_error', 'No pudimos enviar el correo. Tu cuenta sigue creada; intenta reenviarlo o comunícate con soporte.');
         }
 
         if ($request->expectsJson()) {
             return response()->json(['enviado' => true]);
         }
+
         return back()->with('portal_correo_enviado', true);
     }
 
+    public function status(Request $request): JsonResponse
+    {
+        $cliente = $this->cliente($request);
+        $usuario = $request->user()->fresh();
+
+        return response()->json([
+            'verified' => ! $cliente->portal_requiere_verificacion_email || $usuario->hasVerifiedEmail(),
+        ]);
+    }
 
     public function change(Request $request)
     {
@@ -89,11 +102,11 @@ class PortalCorreoVerificacionController extends Controller
                 $cliente = Cliente::query()->lockForUpdate()->findOrFail($clienteInicial->id);
                 $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
                 abort_unless((int) $cliente->user_id === (int) $user->id, 403);
-                if (!Hash::check($request->input('current_password'), $user->password)) {
+                if (! Hash::check($request->input('current_password'), $user->password)) {
                     throw ValidationException::withMessages(['current_password' => 'La contraseña actual no es correcta.']);
                 }
 
-                if (!$cliente->portal_requiere_verificacion_email || $user->hasVerifiedEmail()) {
+                if (! $cliente->portal_requiere_verificacion_email || $user->hasVerifiedEmail()) {
                     throw ValidationException::withMessages([
                         'email' => 'Esta opción solo está disponible mientras el correo está pendiente de verificación.',
                     ]);
@@ -111,6 +124,7 @@ class PortalCorreoVerificacionController extends Controller
 
                 $user->forceFill(['email' => $datos['email'], 'email_verified_at' => null])->save();
                 $cliente->forceFill(['email' => $datos['email']])->save();
+
                 return $user;
             });
         } catch (QueryException $error) {
@@ -125,6 +139,7 @@ class PortalCorreoVerificacionController extends Controller
             $user->notify(new VerificarCorreoPortal);
         } catch (\Throwable $error) {
             report($error);
+
             return response()->json([
                 'email' => $user->email, 'enviado' => false,
                 'message' => 'El correo se actualizó, pero no pudimos enviar el enlace. Usa Reenviar correo o comunícate con soporte.',
@@ -142,17 +157,18 @@ class PortalCorreoVerificacionController extends Controller
         $this->cliente($request);
         abort_unless($id === (int) $request->user()->id, 403);
 
-        if (!$request->hasValidSignature()) {
+        if (! $request->hasValidSignature()) {
             return redirect()->route('portal.correo.notice')
                 ->with('portal_correo_error', 'El enlace venció o no es válido. Solicita uno nuevo.');
         }
 
         $cambio = DB::transaction(function () use ($id, $hash) {
             $user = User::query()->lockForUpdate()->findOrFail($id);
-            if (!hash_equals(sha1($user->email), $hash)) {
+            if (! hash_equals(sha1($user->email), $hash)) {
                 return null;
             }
-            return !$user->hasVerifiedEmail() && $user->markEmailAsVerified();
+
+            return ! $user->hasVerifiedEmail() && $user->markEmailAsVerified();
         });
 
         if ($cambio === null) {
@@ -165,6 +181,7 @@ class PortalCorreoVerificacionController extends Controller
         }
 
         $request->session()->forget('url.intended');
+
         return redirect()->route('portal.index')
             ->with('success', 'Correo verificado. Ya puedes consultar tus juegos.');
     }

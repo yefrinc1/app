@@ -15,6 +15,7 @@ import Checkbox from '@/Components/Checkbox.vue';
 import JuegoCatalogoInput from '@/Components/JuegoCatalogoInput.vue';
 import axios from 'axios';
 import { copiarTexto } from '@/Utils/portapapeles';
+import { claseBadgeMonedaMadre, monedaMadreDe } from '@/Utils/monedaMadre';
 
 const confirmingCorreoEditar = ref(false);
 const correoInput = ref(null);
@@ -62,6 +63,7 @@ if (props.mensaje_correo_creado != '') {
 }
 
 const saldoMadreDisponible = ref(0);
+const monedaMadreDisponible = ref('USD');
 const correoMadreNombre = ref('');
 const codigosGuardados = ref(0);
 const consolasJuego = ref({ ps4: true, ps5: true });
@@ -91,6 +93,7 @@ const editarModal = (correo) => {
     form.primaria_ps4 = correo.primaria_ps4;
     form.secundaria = correo.secundaria;
     saldoMadreDisponible.value = Number(correo.correo_madre?.saldo_usd ?? 0) + Number(correo.precio_usd ?? 0);
+    monedaMadreDisponible.value = monedaMadreDe(correo.correo_madre?.moneda_saldo);
     correoMadreNombre.value = correo.correo_madre?.correo ?? `Madre #${correo.id_correo_madre}`;
     codigosGuardados.value = Number(
         correo.es_cuenta_madre
@@ -398,8 +401,8 @@ const formatearFecha = (fecha) => {
                                     </td>
                                     <td class="px-4 py-2">
                                         <div class="inline-flex flex-col gap-1">
-                                            <div class="bg-gradient-to-r from-yellow-100 to-yellow-200 text-yellow-900 px-3 py-1 rounded-lg text-xs font-bold shadow-sm">
-                                                USD {{ correo.precio_usd }}
+                                            <div class="rounded-lg px-3 py-1 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(correo.correo_madre?.moneda_saldo)">
+                                                {{ monedaMadreDe(correo.correo_madre?.moneda_saldo) }} {{ correo.precio_usd }}
                                             </div>
 
                                             <div class="bg-gradient-to-r from-green-100 to-green-200 text-green-900 px-3 py-1 rounded-lg text-xs font-bold shadow-sm">
@@ -493,7 +496,7 @@ const formatearFecha = (fecha) => {
                     </div>
 
                     <div class="mt-6">
-                        <InputLabel for="precio_usd" value="Precio USD" />
+                        <InputLabel for="precio_usd" :value="`Precio ${monedaMadreDisponible}`" />
 
                         <TextInput id="precio_usd" ref="precio_usd" v-model="form.precio_usd" type="number" 
                             step="0.01"
@@ -503,11 +506,11 @@ const formatearFecha = (fecha) => {
 
                         <p v-if="correoMadreNombre" class="mt-2 text-sm text-gray-600">
                             Madre: {{ correoMadreNombre }} · Disponible:
-                            <span class="font-semibold">{{ saldoMadreDisponible }} USD</span>
+                            <span class="font-semibold">{{ saldoMadreDisponible }} {{ monedaMadreDisponible }}</span>
                             (saldo actual + precio de este juego)
                         </p>
                         <p v-if="saldoInsuficiente" class="mt-2 text-sm font-semibold text-red-600">
-                            La madre no tiene saldo suficiente. Máximo: {{ saldoMadreDisponible }} USD.
+                            La madre no tiene saldo suficiente. Máximo: {{ saldoMadreDisponible }} {{ monedaMadreDisponible }}.
                         </p>
                         <InputError :message="form.errors.precio_usd" class="mt-2" />
                     </div>

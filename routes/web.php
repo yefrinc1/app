@@ -98,6 +98,7 @@ Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function ()
     Route::resource('/ventas', VentasController::class);
     Route::get('/buscar-juegos', [VentasController::class, 'buscarJuego'])->name('buscar-juegos');
     Route::resource('/notificaciones', NotificacionesController::class);
+    Route::get('/movimientos/madres/buscar', [MovimientosController::class, 'buscarMadres'])->name('movimientos.madres.buscar');
     Route::resource('/movimientos', MovimientosController::class);
     Route::resource('/juegos', JuegoController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::resource('/presupuestos', PresupuestoController::class)->only(['index', 'store', 'update', 'destroy']);

@@ -8,6 +8,7 @@ import { Link, useForm, Head } from '@inertiajs/vue3';
 import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import { ref, onMounted,computed } from 'vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import { claseBadgeMonedaMadre, etiquetaMonedaMadre } from '@/Utils/monedaMadre';
 
 const props = defineProps({
     correosGlobales: Array,
@@ -18,6 +19,7 @@ const form = useForm({
     id_correo_globales: '',
     contrasena: props.idUltimaMadre ? `madre${props.idUltimaMadre + 1}oficial` : 'madreoficial1',
     saldo_usd: 0,
+    moneda_saldo: 'USD',
     saldo_cop: 0,
     fecha_nacimiento: '2001-01-01',
     codigo: '',
@@ -31,7 +33,7 @@ onMounted(() => {
     }
 });
 
-const valorPorUsd = computed(() => {
+const valorPorMoneda = computed(() => {
     if (form.saldo_cop && form.saldo_usd && form.saldo_usd !== 0) {
         return (form.saldo_cop / form.saldo_usd).toFixed(2);
     }
@@ -153,7 +155,26 @@ const valorPorUsd = computed(() => {
                         </div>
 
                         <div>
-                            <InputLabel for="saldo_usd" value="Saldo USD" />
+                            <InputLabel for="moneda_saldo" value="Moneda de la madre" />
+                            <select
+                                id="moneda_saldo"
+                                v-model="form.moneda_saldo"
+                                class="mt-1 block w-full rounded-xl border border-red-500/30 bg-gradient-to-r from-white via-red-50 to-amber-50 px-4 py-2.5 font-semibold text-gray-800 shadow-md focus:border-amber-500 focus:outline-none focus:ring-4 focus:ring-red-500/20"
+                            >
+                                <option value="USD">USD · Dólar estadounidense</option>
+                                <option value="TRY">TRY · Lira turca</option>
+                            </select>
+                            <p class="mt-2 text-sm text-gray-600">Esta madre usará una sola moneda. El saldo y el precio de sus hijos quedan en esa moneda.</p>
+                            <p class="mt-2">
+                                <span class="inline-flex rounded-lg px-3 py-1 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(form.moneda_saldo)">
+                                    {{ etiquetaMonedaMadre(form.moneda_saldo) }}
+                                </span>
+                            </p>
+                            <InputError :message="form.errors.moneda_saldo" class="mt-2" />
+                        </div>
+
+                        <div>
+                            <InputLabel for="saldo_usd" :value="`Saldo ${form.moneda_saldo}`" />
 
                             <TextInput
                                 id="saldo_usd"
@@ -182,7 +203,7 @@ const valorPorUsd = computed(() => {
                                     autocomplete="saldo_cop"
                                     required
                                 />
-                                <span v-if="valorPorUsd" class="text-gray-600">{{ valorPorUsd }} ≈ 1 USD</span>
+                                <span v-if="valorPorMoneda" class="text-gray-600">{{ valorPorMoneda }} ≈ 1 {{ form.moneda_saldo }}</span>
                             </div>
 
                             <InputError :message="form.errors.saldo_cop" class="mt-2" />

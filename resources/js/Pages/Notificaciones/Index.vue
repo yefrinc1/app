@@ -44,6 +44,7 @@ const completarNotificacion = (id) => {
 };
 
 const iconoNotificacion = (tipo) => {
+    if (tipo === 'evidencia_mr_puntos') return 'fa-solid fa-camera';
     if (tipo === 'crear_codigos') return 'fa-solid fa-key';
     if (tipo === 'agotado_juego') return 'fa-solid fa-triangle-exclamation';
     if (tipo === 'crear_juego') return 'fa-solid fa-gamepad';
@@ -51,6 +52,7 @@ const iconoNotificacion = (tipo) => {
 };
 
 const colorNotificacion = (tipo) => {
+    if (tipo === 'evidencia_mr_puntos') return 'bg-violet-100 text-violet-600';
     if (tipo === 'crear_codigos') return 'bg-amber-100 text-amber-600';
     if (tipo === 'agotado_juego') return 'bg-red-100 text-red-600';
     if (tipo === 'crear_juego') return 'bg-blue-100 text-blue-600';
@@ -58,6 +60,13 @@ const colorNotificacion = (tipo) => {
 };
 
 const badgeNotificacion = (tipo) => {
+    if (tipo === 'evidencia_mr_puntos') {
+        return {
+            texto: 'Evidencia MR Puntos',
+            clase: 'bg-violet-100 text-violet-700',
+        };
+    }
+
     if (tipo === 'crear_codigos') {
         return {
             texto: 'Crear códigos',
@@ -212,7 +221,18 @@ const mensajeConJuego = (notificacion) => {
                                     </div>
 
                                     <div class="text-base text-gray-700 leading-relaxed">
-                                        <template v-if="notificacion.tipo == 'crear_codigos'">
+                                        <template v-if="notificacion.tipo === 'evidencia_mr_puntos'">
+                                            <p>{{ notificacion.mensaje }}</p>
+                                            <Link
+                                                :href="route('mr-puntos.admin.index')"
+                                                class="mt-3 inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-violet-700"
+                                            >
+                                                <i class="fa-solid fa-camera"></i>
+                                                Revisar evidencia
+                                            </Link>
+                                        </template>
+
+                                        <template v-else-if="notificacion.tipo == 'crear_codigos'">
                                             {{ notificacion.mensaje }} para el correo
 
                                             <Link

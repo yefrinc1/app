@@ -69,6 +69,7 @@ class CorreoMadreController extends Controller
             'contrasena' => 'required|string|min:6',
             'id_correo_globales' => 'required|exists:correo_globales,id|unique:correo_madre,id_correo_globales',
             'saldo_usd' => 'required',
+            'moneda_saldo' => 'required|in:USD,TRY',
             'saldo_cop' => 'required',
             'fecha_nacimiento' => 'required',
         ]);
@@ -80,6 +81,7 @@ class CorreoMadreController extends Controller
             'contrasena' => $validatedData['contrasena'],
             'id_correo_globales' => $validatedData['id_correo_globales'],
             'saldo_usd' => $validatedData['saldo_usd'],
+            'moneda_saldo' => $validatedData['moneda_saldo'],
             'saldo_cop' => $validatedData['saldo_cop'],
             'fecha_nacimiento' => $validatedData['fecha_nacimiento'],
         ]);
@@ -194,12 +196,14 @@ class CorreoMadreController extends Controller
         $request->validate([
             'contrasena' => 'required|string|min:6',
             'fecha_nacimiento' => 'required',
+            'moneda_saldo' => 'required|in:USD,TRY',
         ]);
     
         $correoMadre->update([
             'contrasena' => $request->contrasena,
             'fecha_nacimiento' => $request->fecha_nacimiento,
             'saldo_usd' => $request->saldo_usd,
+            'moneda_saldo' => $request->moneda_saldo,
             'saldo_cop' => $request->saldo_cop,
             'disponible' => $request->disponible ? 1 : 0,
         ]);

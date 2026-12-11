@@ -112,6 +112,11 @@ return [
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
 
+    'brand_logo_url' => env(
+        'MAIL_BRAND_LOGO_URL',
+        rtrim((string) env('APP_URL', 'http://localhost'), '/').'/images/logo-rojo-mrjuegoz.png'
+    ),
+
     /*
     |--------------------------------------------------------------------------
     | Markdown Mail Settings

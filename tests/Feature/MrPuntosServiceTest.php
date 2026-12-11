@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Cliente;
 use App\Models\InstalacionEvidencia;
+use App\Models\Notificaciones;
 use App\Models\Pedido;
 use App\Models\PedidoPago;
 use App\Models\PuntosCanje;
@@ -135,15 +136,25 @@ class MrPuntosServiceTest extends TestCase
             'comentario'=>'Mi comentario positivo de hoy',
         ])->assertSessionHasNoErrors();
 
+        $this->assertSame(1, Notificaciones::where('tipo', 'evidencia_mr_puntos')->count());
+        $this->assertStringContainsString(
+            'Cliente MR Puntos',
+            Notificaciones::where('tipo', 'evidencia_mr_puntos')->value('mensaje')
+        );
+
         $this->post(route('portal.puntos.evidencia', $mision), [
             'archivo'=>UploadedFile::fake()->image('comentario-repetido.jpg'),
         ])->assertSessionHasErrors('evidencia');
+
+        $this->assertSame(1, Notificaciones::where('tipo', 'evidencia_mr_puntos')->count());
 
         $this->travel(1)->days();
         $this->post(route('portal.puntos.evidencia', $mision), [
             'archivo'=>UploadedFile::fake()->image('comentario-manana.jpg'),
             'comentario'=>'Un nuevo comentario positivo',
         ])->assertSessionHasNoErrors();
+
+        $this->assertSame(2, Notificaciones::where('tipo', 'evidencia_mr_puntos')->count());
 
         $evidencias = PuntosEvidencia::where('mision_id',$mision->id)->oldest()->get();
         $this->assertCount(2, $evidencias);

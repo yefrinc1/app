@@ -61,6 +61,7 @@ class CorreoCreacionCompletaController extends Controller
             ],
             'madre.contrasena' => 'exclude_unless:modo,nueva|required|string|min:6',
             'madre.saldo_usd' => 'exclude_unless:modo,nueva|required|numeric',
+            'madre.moneda_saldo' => 'exclude_unless:modo,nueva|required|in:USD,TRY',
             'madre.saldo_cop' => 'exclude_unless:modo,nueva|required|numeric',
             'madre.fecha_nacimiento' => 'exclude_unless:modo,nueva|required|date',
             'madre.codigo' => 'exclude_unless:modo,nueva|nullable|string',
@@ -111,6 +112,7 @@ class CorreoCreacionCompletaController extends Controller
                     'contrasena' => $validated['madre']['contrasena'],
                     'id_correo_globales' => $globalMadre->id,
                     'saldo_usd' => $validated['madre']['saldo_usd'],
+                    'moneda_saldo' => $validated['madre']['moneda_saldo'],
                     'saldo_cop' => $validated['madre']['saldo_cop'],
                     'fecha_nacimiento' => $validated['madre']['fecha_nacimiento'],
                 ]);
@@ -208,6 +210,7 @@ class CorreoCreacionCompletaController extends Controller
                 'correo' => $madre->correo,
                 'contrasena' => $madre->contrasena,
                 'saldo_usd' => $madre->saldo_usd,
+                'moneda_saldo' => $madre->moneda_saldo ?: 'USD',
                 'hijos_count' => $madre->hijos_count,
                 'usa_madre_como_hijo' => (bool) $madre->cuenta_como_hijo_exists,
                 'hijos' => $madre->correosJuegos->map(function (CorreoJuego $hijo) {

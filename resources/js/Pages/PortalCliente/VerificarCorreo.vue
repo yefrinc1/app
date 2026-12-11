@@ -4,7 +4,7 @@ import { reactive, ref, onMounted, onUnmounted } from 'vue';
 import axios from 'axios';
 import { confirmarOperacion } from '@/Utils/alertas';
 import PortalClienteLayout from '@/Layouts/PortalClienteLayout.vue';
-import { mostrarCarga, mostrarErrores, mostrarExito } from '@/Utils/alertas';
+import { mostrarAdvertencia, mostrarCarga, mostrarErrores, mostrarExito } from '@/Utils/alertas';
 
 const props = defineProps({ email: String, enviado: Boolean, errorCorreo: String });
 const emailActual = ref(props.email);
@@ -93,7 +93,35 @@ const reenviar = async () => {
         enviando.value = false;
     }
 };
-const continuar = () => router.visit(route('portal.index'));
+const comprobando = ref(false);
+const continuar = async () => {
+    if (comprobando.value || enviando.value || guardandoCorreo.value) return;
+
+    comprobando.value = true;
+    mostrarCarga('Comprobando correo…', 'Estamos verificando si ya confirmaste tu dirección.');
+
+    try {
+        const { data } = await axios.get(route('portal.correo.estado'));
+
+        if (!data.verified) {
+            await mostrarAdvertencia(
+                'Aún no has verificado tu correo',
+                'Abre el mensaje que enviamos a tu correo y pulsa “Confirmar mi correo”. Después vuelve aquí e inténtalo nuevamente.'
+            );
+            return;
+        }
+
+        await mostrarExito('Correo confirmado', 'Ya puedes consultar tus juegos y pedidos.');
+        router.visit(route('portal.index'));
+    } catch (error) {
+        await mostrarErrores(
+            { mensaje: error.response?.data?.message || 'No pudimos comprobar el correo. Revisa tu conexión e inténtalo nuevamente.' },
+            'No se pudo comprobar'
+        );
+    } finally {
+        comprobando.value = false;
+    }
+};
 </script>
 
 <template>
@@ -140,7 +168,7 @@ const continuar = () => router.visit(route('portal.index'));
                 <button type="button" class="rounded-xl bg-red-600 px-4 py-3 font-bold transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50" :disabled="enviando || guardandoCorreo || espera > 0" @click="reenviar">
                     {{ enviando ? 'Enviando…' : espera > 0 ? 'Reenviar en ' + espera + ' s' : 'Reenviar correo de verificación' }}
                 </button>
-                <button type="button" class="rounded-xl border border-white/15 bg-white/5 px-4 py-3 font-bold transition hover:bg-white/10" @click="continuar">Ya verifiqué mi correo, continuar</button>
+                <button type="button" class="rounded-xl border border-white/15 bg-white/5 px-4 py-3 font-bold transition hover:bg-white/10 disabled:cursor-wait disabled:opacity-50" :disabled="comprobando || enviando || guardandoCorreo" @click="continuar">{{ comprobando ? 'Comprobando…' : 'Ya verifiqué mi correo, continuar' }}</button>
                 <Link :href="route('logout')" method="post" as="button" class="py-2 text-center text-sm text-slate-400 hover:text-white">Cerrar sesión</Link>
             </div>
         </section>

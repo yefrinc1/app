@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\JumpsellerWebhookController;
+use App\Http\Controllers\TelegramWebhookController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -22,3 +23,7 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 Route::post('/webhooks/jumpseller/order-paid', JumpsellerWebhookController::class)
     ->middleware('jumpseller.webhook')
     ->name('webhooks.jumpseller.order-paid');
+
+Route::post('/webhooks/telegram', TelegramWebhookController::class)
+    ->middleware('telegram.webhook')
+    ->name('webhooks.telegram');

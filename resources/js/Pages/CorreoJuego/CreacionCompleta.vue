@@ -10,6 +10,7 @@ import TextInput from '@/Components/TextInput.vue';
 import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import { confirmarOperacion, mostrarErrores } from '@/Utils/alertas';
 import Swal from 'sweetalert2';
+import { claseBadgeMonedaMadre, etiquetaMonedaMadre, monedaMadreDe } from '@/Utils/monedaMadre';
 
 const props = defineProps({
     madres: { type: Array, default: () => [] },
@@ -34,6 +35,7 @@ const form = useForm({
         id_correo_globales: '',
         contrasena: props.idUltimaMadre ? `madre${props.idUltimaMadre + 1}oficial` : 'madreoficial1',
         saldo_usd: 0,
+        moneda_saldo: 'USD',
         saldo_cop: 0,
         fecha_nacimiento: '2001-01-01',
         codigo: '',
@@ -62,7 +64,7 @@ const cuposLibres = computed(() => Math.max(0, 6 - hijosExistentes.value.length)
 const hijosACrear = computed(() => form.hijos.filter((hijo) => hijo.crear && hijo.id_correo_globales));
 const totalOcupados = computed(() => hijosExistentes.value.length + hijosACrear.value.length);
 
-const valorPorUsd = computed(() => {
+const valorPorMoneda = computed(() => {
     if (form.madre.saldo_cop && form.madre.saldo_usd && Number(form.madre.saldo_usd) !== 0) {
         return (form.madre.saldo_cop / form.madre.saldo_usd).toFixed(2);
     }
@@ -436,11 +438,16 @@ const guardar = async () => {
                         <div v-else class="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-red-100 bg-red-50/40 p-4">
                             <div>
                                 <p class="text-xs font-semibold uppercase tracking-wide text-red-600">Madre seleccionada</p>
-                                <p class="mt-1 text-lg font-semibold text-gray-900">{{ madreSeleccionada.correo }}</p>
+                                <p class="mt-1 flex flex-wrap items-center gap-2 text-lg font-semibold text-gray-900">
+                                    {{ madreSeleccionada.correo }}
+                                    <span class="rounded-lg px-2 py-0.5 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(madreSeleccionada.moneda_saldo)">
+                                        {{ monedaMadreDe(madreSeleccionada.moneda_saldo) }}
+                                    </span>
+                                </p>
                                 <p class="mt-1 text-sm text-gray-600">
                                     Contraseña: <span class="font-medium text-gray-800">{{ madreSeleccionada.contrasena }}</span>
                                     · {{ madreSeleccionada.hijos_count }}/6 hijos
-                                    · {{ madreSeleccionada.saldo_usd }} USD
+                                    · {{ madreSeleccionada.saldo_usd }} {{ monedaMadreDe(madreSeleccionada.moneda_saldo) }}
                                 </p>
                                 <p v-if="madreSeleccionada.usa_madre_como_hijo" class="mt-1 text-sm font-semibold text-amber-800">
                                     Esta madre ya se usa como hijo. No ocupa cupo de los 6.
@@ -480,7 +487,20 @@ const guardar = async () => {
                             </div>
 
                             <div>
-                                <InputLabel for="madre_saldo_usd" value="Saldo USD" />
+                                <InputLabel for="madre_moneda_saldo" value="Moneda de la madre" />
+                                <select id="madre_moneda_saldo" v-model="form.madre.moneda_saldo" :class="selectClass" required>
+                                    <option value="USD">USD · Dólar estadounidense</option>
+                                    <option value="TRY">TRY · Lira turca</option>
+                                </select>
+                                <p class="mt-2">
+                                    <span class="inline-flex rounded-lg px-3 py-1 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(form.madre.moneda_saldo)">
+                                        {{ etiquetaMonedaMadre(form.madre.moneda_saldo) }}
+                                    </span>
+                                </p>
+                                <InputError class="mt-2" :message="form.errors['madre.moneda_saldo']" />
+                            </div>
+                            <div>
+                                <InputLabel for="madre_saldo_usd" :value="`Saldo ${form.madre.moneda_saldo}`" />
                                 <TextInput id="madre_saldo_usd" v-model="form.madre.saldo_usd" type="number" step="0.01" class="mt-1 block w-full" required />
                                 <InputError class="mt-2" :message="form.errors['madre.saldo_usd']" />
                             </div>
@@ -489,7 +509,7 @@ const guardar = async () => {
                                 <InputLabel for="madre_saldo_cop" value="Saldo COP" />
                                 <div class="flex items-center gap-2">
                                     <TextInput id="madre_saldo_cop" v-model="form.madre.saldo_cop" type="number" class="mt-1 block w-full" required />
-                                    <span v-if="valorPorUsd" class="whitespace-nowrap text-sm text-gray-600">{{ valorPorUsd }} ≈ 1 USD</span>
+                                    <span v-if="valorPorMoneda" class="whitespace-nowrap text-sm text-gray-600">{{ valorPorMoneda }} ≈ 1 {{ form.madre.moneda_saldo }}</span>
                                 </div>
                                 <InputError class="mt-2" :message="form.errors['madre.saldo_cop']" />
                             </div>

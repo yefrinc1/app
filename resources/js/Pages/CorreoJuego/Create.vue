@@ -10,6 +10,7 @@ import { computed, ref, onMounted, watch } from 'vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import JuegoCatalogoInput from '@/Components/JuegoCatalogoInput.vue';
 import Checkbox from '@/Components/Checkbox.vue';
+import { claseBadgeMonedaMadre, monedaMadreDe } from '@/Utils/monedaMadre';
 
 const props = defineProps({
     correosMadres: Array,
@@ -68,6 +69,7 @@ const madreSeleccionada = computed(() =>
 );
 
 const saldoMadre = computed(() => Number(madreSeleccionada.value?.saldo_usd ?? 0));
+const monedaMadre = computed(() => monedaMadreDe(madreSeleccionada.value?.moneda_saldo));
 
 const saldoInsuficiente = computed(() => {
     if (form.precio_usd === '' || form.precio_usd === null) {
@@ -163,7 +165,7 @@ const guardar = () => {
                                         :key="opcion.id"
                                         :value="opcion.id"
                                     >
-                                        {{ opcion.correo }} | 💰 {{ opcion.saldo_usd }} USD
+                                        {{ opcion.correo }} | 💰 {{ opcion.saldo_usd }} {{ monedaMadreDe(opcion.moneda_saldo) }}
                                     </option>
                                 </select>
 
@@ -314,7 +316,7 @@ const guardar = () => {
                         </div>
 
                         <div>
-                            <InputLabel for="precio_usd" value="Precio USD" />
+                            <InputLabel for="precio_usd" :value="`Precio ${monedaMadre}`" />
 
                             <TextInput
                                 id="precio_usd"
@@ -328,10 +330,13 @@ const guardar = () => {
                             />
 
                             <p v-if="madreSeleccionada" class="mt-2 text-sm text-gray-600">
-                                Saldo de la madre: <span class="font-semibold">{{ saldoMadre }} USD</span>
+                                Saldo de la madre:
+                                <span class="ml-1 inline-flex rounded-lg px-2 py-0.5 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(monedaMadre)">
+                                    {{ saldoMadre }} {{ monedaMadre }}
+                                </span>
                             </p>
                             <p v-if="saldoInsuficiente" class="mt-2 text-sm font-semibold text-red-600">
-                                La madre no tiene saldo suficiente. Disponible: {{ saldoMadre }} USD.
+                                La madre no tiene saldo suficiente. Disponible: {{ saldoMadre }} {{ monedaMadre }}.
                             </p>
                             <InputError :message="form.errors.precio_usd" class="mt-2" />
                         </div>

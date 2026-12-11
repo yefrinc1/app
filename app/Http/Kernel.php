@@ -67,5 +67,6 @@ class Kernel extends HttpKernel
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
         'jumpseller.webhook' => \App\Http\Middleware\VerifyJumpsellerWebhook::class,
+        'telegram.webhook' => \App\Http\Middleware\VerifyTelegramWebhook::class,
     ];
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cliente;
+use App\Models\Notificaciones;
 use App\Models\PuntosCanje;
 use App\Models\PuntosEvidencia;
 use App\Models\PuntosMision;
@@ -100,10 +101,18 @@ class AdminMrPuntosController extends Controller
         return back()->with('success','Recompensa guardada.');
     }
 
-    public function aprobar(Request $request,PuntosEvidencia $evidencia,MrPuntosService $puntos){ $this->authorize('puntos.revisar'); $puntos->aprobarEvidencia($evidencia,$request->user()->id); return back()->with('success','Evidencia aprobada. Los puntos quedaron disponibles para que el cliente los reclame.'); }
-    public function rechazar(Request $request,PuntosEvidencia $evidencia){ $this->authorize('puntos.revisar'); $d=$request->validate(['motivo'=>['required','string','min:5','max:1000']]); if($evidencia->estado!=='en_revision') throw ValidationException::withMessages(['evidencia'=>'Ya fue revisada.']); $evidencia->update(['estado'=>'rechazada','motivo_rechazo'=>$d['motivo'],'revisado_por'=>$request->user()->id,'revisado_at'=>now()]); return back()->with('success','Evidencia rechazada.'); }
+    public function aprobar(Request $request,PuntosEvidencia $evidencia,MrPuntosService $puntos){ $this->authorize('puntos.revisar'); $puntos->aprobarEvidencia($evidencia,$request->user()->id); $this->cerrarNotificacionEvidencia($evidencia); return back()->with('success','Evidencia aprobada. Los puntos quedaron disponibles para que el cliente los reclame.'); }
+    public function rechazar(Request $request,PuntosEvidencia $evidencia){ $this->authorize('puntos.revisar'); $d=$request->validate(['motivo'=>['required','string','min:5','max:1000']]); if($evidencia->estado!=='en_revision') throw ValidationException::withMessages(['evidencia'=>'Ya fue revisada.']); $evidencia->update(['estado'=>'rechazada','motivo_rechazo'=>$d['motivo'],'revisado_por'=>$request->user()->id,'revisado_at'=>now()]); $this->cerrarNotificacionEvidencia($evidencia); return back()->with('success','Evidencia rechazada.'); }
     public function archivo(PuntosEvidencia $evidencia){ abort_unless(Storage::disk('local')->exists($evidencia->archivo_path),404); return Storage::disk('local')->response($evidencia->archivo_path,null,['Content-Type'=>$evidencia->mime_type,'Cache-Control'=>'private, no-store']); }
     public function entregar(Request $request,PuntosCanje $canje){ $this->authorize('puntos.revisar'); if($canje->estado!=='pendiente') throw ValidationException::withMessages(['canje'=>'El canje ya fue procesado.']); $d=$request->validate(['notas'=>['nullable','string','max:1000']]); $canje->update(['estado'=>'entregado','notas'=>$d['notas']??null,'entregado_por'=>$request->user()->id,'entregado_at'=>now()]); return back()->with('success','Premio marcado como entregado.'); }
     public function cancelar(Request $request,PuntosCanje $canje,MrPuntosService $puntos){ $this->authorize('puntos.revisar'); $d=$request->validate(['notas'=>['required','string','min:5','max:1000']]); $puntos->cancelarCanje($canje,$request->user()->id,$d['notas']); return back()->with('success','Canje cancelado y puntos devueltos.'); }
     public function ajustar(Request $request){ $this->authorize('puntos.ajustar'); $d=$request->validate(['cliente_id'=>['required','exists:clientes,id'],'puntos'=>['required','integer','not_in:0','between:-100000,100000'],'motivo'=>['required','string','min:5','max:500']]); PuntosMovimiento::create(['cliente_id'=>$d['cliente_id'],'puntos'=>$d['puntos'],'tipo'=>'ajuste','descripcion'=>$d['motivo'],'clave_idempotencia'=>'ajuste:'.str()->uuid(),'creado_por'=>$request->user()->id]); return back()->with('success','Saldo ajustado.'); }
+
+    private function cerrarNotificacionEvidencia(PuntosEvidencia $evidencia): void
+    {
+        Notificaciones::query()
+            ->where('tipo', 'evidencia_mr_puntos')
+            ->where('mensaje', 'like', "Nueva evidencia de MR Puntos #{$evidencia->id} %")
+            ->delete();
+    }
 }

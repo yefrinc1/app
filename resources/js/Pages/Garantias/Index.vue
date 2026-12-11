@@ -27,8 +27,28 @@ const aprobar = async (evidencia) => {
         onSuccess: () => Swal.fire({ title: 'Garantía activada', icon: 'success', timer: 1600, showConfirmButton: false }),
     });
 };
+const motivoRechazoSugerido = (evidencia) => {
+    const tipoCuenta = String(evidencia?.tipo_cuenta ?? '').trim().toLowerCase();
+    const consola = String(evidencia?.consola ?? '').trim().toUpperCase();
+
+    if (tipoCuenta.includes('secundaria') && consola.includes('PS4')) {
+        return 'No fue posible aprobar la evidencia porque no muestra completamente el procedimiento solicitado. Para una cuenta Secundaria PS4, debe verse claramente cómo desactivas la consola como tu PS4 principal. Graba el procedimiento completo, sin cortes y con la información visible, y adjunta una nueva evidencia.';
+    }
+
+    if (tipoCuenta.includes('secundaria') && consola.includes('PS5')) {
+        return 'No fue posible aprobar la evidencia porque no muestra completamente el procedimiento solicitado. Para una cuenta Secundaria PS5, debe verse claramente cómo desactivas “Uso compartido de consola y juego offline”. Graba el procedimiento completo, sin cortes y con la información visible, y adjunta una nueva evidencia.';
+    }
+
+    if (tipoCuenta.includes('primaria')) {
+        const nombreConsola = consola.includes('PS4') ? 'PS4' : consola.includes('PS5') ? 'PS5' : 'PlayStation';
+
+        return `No fue posible aprobar la evidencia porque no muestra completamente el procedimiento solicitado. Para una cuenta Primaria ${nombreConsola}, debe verse claramente que la sesión de la cuenta quedó cerrada. Graba el procedimiento completo, sin cortes y con la información visible, y adjunta una nueva evidencia.`;
+    }
+
+    return 'No fue posible aprobar la evidencia porque no muestra completamente el procedimiento solicitado en las instrucciones. Graba nuevamente el proceso completo, sin cortes y con la información visible, y adjunta una nueva evidencia.';
+};
 const rechazar = async (evidencia) => {
-    const resultado = await Swal.fire({ title: 'Solicitar corrección', input: 'textarea', inputLabel: 'Explica claramente qué debe corregir el cliente', inputPlaceholder: 'Ejemplo: el video no muestra que Uso compartido está desactivado…', inputAttributes: { maxlength: '1000' }, showCancelButton: true, confirmButtonText: 'Rechazar y solicitar otra', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626', reverseButtons: true, inputValidator: (valor) => !valor || valor.trim().length < 10 ? 'Escribe un motivo de mínimo 10 caracteres.' : undefined });
+    const resultado = await Swal.fire({ title: 'Solicitar corrección', input: 'textarea', inputLabel: 'Explica claramente qué debe corregir el cliente', inputValue: motivoRechazoSugerido(evidencia), inputPlaceholder: 'Describe qué parte de las instrucciones no se muestra correctamente…', inputAttributes: { maxlength: '1000' }, showCancelButton: true, confirmButtonText: 'Rechazar y solicitar otra', cancelButtonText: 'Cancelar', confirmButtonColor: '#dc2626', reverseButtons: true, inputValidator: (valor) => !valor || valor.trim().length < 10 ? 'Escribe un motivo de mínimo 10 caracteres.' : undefined });
     if (!resultado.isConfirmed) return;
     router.patch(route('garantias.evidencias.rechazar', evidencia.id), { motivo_rechazo: resultado.value.trim() }, {
         preserveScroll: true,

@@ -31,7 +31,7 @@ class CorreoJuegoController extends Controller
         // Filtra los correos si se proporciona un término de búsqueda
         $correos = CorreoJuego::with([
             'correoMadre' => fn ($query) => $query
-                ->select('id', 'correo', 'saldo_usd')
+                ->select('id', 'correo', 'saldo_usd', 'moneda_saldo')
                 ->withCount([
                     'codigosVerificacion as codigos_disponibles_count' => fn ($codigos) => $codigos->where('disponible', 1),
                 ]),
@@ -170,7 +170,7 @@ class CorreoJuegoController extends Controller
 
         if ($request->precio_usd !== null && $request->precio_usd !== '' && (float) $request->precio_usd > (float) $correoMadre->saldo_usd) {
             throw ValidationException::withMessages([
-                'precio_usd' => 'La madre solo tiene '.$correoMadre->saldo_usd.' USD. No alcanza para este precio.',
+                'precio_usd' => 'La madre solo tiene '.$correoMadre->saldo_usd.' '.$correoMadre->moneda_saldo.'. No alcanza para este precio en esa moneda.',
             ]);
         }
 
@@ -256,7 +256,7 @@ class CorreoJuegoController extends Controller
 
             if ($request->precio_usd !== null && $request->precio_usd !== '' && $saldoNuevoMadreUSD < (float) $request->precio_usd) {
                 throw ValidationException::withMessages([
-                    'precio_usd' => 'La madre solo tiene '.$saldoNuevoMadreUSD.' USD disponibles. No alcanza para este precio.',
+                    'precio_usd' => 'La madre solo tiene '.$saldoNuevoMadreUSD.' '.$correoMadre->moneda_saldo.' disponibles. No alcanza para este precio.',
                 ]);
             }
 

@@ -25,6 +25,22 @@ class Kernel extends ConsoleKernel
             ->dailyAt('02:15')
             ->timezone('America/Bogota')
             ->withoutOverlapping(30);
+
+        $schedule->command('telegram:resumen-dia')
+            ->dailyAt('23:00')
+            ->timezone('America/Bogota')
+            ->withoutOverlapping(30);
+
+        $schedule->command('telegram:resumen-mes')
+            ->lastDayOfMonth('23:05')
+            ->timezone('America/Bogota')
+            ->withoutOverlapping(30);
+
+        if (config('telegram.polling')) {
+            $schedule->command('telegram:comandos')
+                ->everyMinute()
+                ->withoutOverlapping(1);
+        }
     }
 
     /**

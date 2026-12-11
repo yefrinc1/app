@@ -6,6 +6,7 @@ import Swal from 'sweetalert2';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import { claseBadgeMonedaMadre, monedaMadreDe } from '@/Utils/monedaMadre';
 
 const props = defineProps({
     correos_madres: Object,
@@ -168,8 +169,8 @@ const formatearFecha = (fecha) => {
                                 <i class="fa-solid fa-user-plus mr-2"></i>
                                 Usar madre como hijo
                             </PrimaryButton>
-                            <span class="rounded-lg bg-yellow-100 px-3 py-1 text-xs font-bold text-yellow-900">
-                                USD {{ correos_madres.saldo_usd }}
+                            <span class="rounded-lg px-3 py-1 text-xs font-bold shadow-sm" :class="claseBadgeMonedaMadre(correos_madres.moneda_saldo)">
+                                {{ monedaMadreDe(correos_madres.moneda_saldo) }} {{ correos_madres.saldo_usd }}
                             </span>
                             <span class="rounded-lg bg-green-100 px-3 py-1 text-xs font-bold text-green-900">
                                 COP ${{ Number(correos_madres.saldo_cop).toLocaleString('es-CO') }}
