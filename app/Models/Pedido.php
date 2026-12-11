@@ -108,4 +108,38 @@ class Pedido extends Model
     {
         return $this->estado_financiero === 'reembolsado';
     }
+
+    public function vieneDeJumpseller(): bool
+    {
+        return $this->canal_venta === 'jumpseller' || $this->jumpseller_order_id !== null;
+    }
+
+    public function pagoRequiereNetoJumpseller(PedidoPago $pago): bool
+    {
+        if ($pago->estado !== 'aprobado') {
+            return false;
+        }
+
+        $esJumpseller = $this->vieneDeJumpseller()
+            || strcasecmp((string) $pago->metodo_pago, 'Jumpseller') === 0;
+
+        if (! $esJumpseller) {
+            return false;
+        }
+
+        $liquidaciones = $pago->relationLoaded('liquidaciones')
+            ? $pago->liquidaciones
+            : $pago->liquidaciones()->get();
+
+        return $liquidaciones->isEmpty();
+    }
+
+    public function faltanNetosJumpseller(): bool
+    {
+        $this->loadMissing('pagos.liquidaciones');
+
+        return $this->pagos->contains(
+            fn (PedidoPago $pago) => $this->pagoRequiereNetoJumpseller($pago)
+        );
+    }
 }

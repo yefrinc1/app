@@ -29,6 +29,24 @@ const fechaHora = (valor) => new Date(valor).toLocaleString('es-CO', { dateStyle
 const fechaCorta = (valor) => valor ? new Date(valor).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
 const etiqueta = (estado) => String(estado || '').replaceAll('_', ' ');
 const color = (estado) => ({ pagado: 'bg-green-100 text-green-800', completado: 'bg-green-100 text-green-800', parcial: 'bg-amber-100 text-amber-800', en_proceso: 'bg-blue-100 text-blue-800', cancelado: 'bg-red-100 text-red-800', pendiente: 'bg-gray-100 text-gray-800', reembolsado: 'bg-purple-100 text-purple-800', reembolso_parcial: 'bg-orange-100 text-orange-800', pago_parcial: 'bg-amber-100 text-amber-800' }[estado] ?? 'bg-gray-100 text-gray-800');
+const garantiaTexto = (estado) => ({
+    activa: 'Garantía activa',
+    antigua: 'Garantía anterior',
+    en_revision: 'En revisión',
+    requiere_correccion: 'Requiere corrección',
+}[estado] ?? 'Sin garantía');
+const garantiaColorTarjeta = (estado) => ({
+    activa: 'bg-emerald-500 text-white',
+    antigua: 'bg-amber-400 text-slate-900',
+    en_revision: 'bg-sky-500 text-white',
+    requiere_correccion: 'bg-orange-500 text-white',
+}[estado] ?? 'bg-red-600 text-white');
+const garantiaColor = (estado) => ({
+    activa: 'bg-emerald-100 text-emerald-800',
+    antigua: 'bg-amber-100 text-amber-800',
+    en_revision: 'bg-sky-100 text-sky-800',
+    requiere_correccion: 'bg-orange-100 text-orange-800',
+}[estado] ?? 'bg-red-100 text-red-800');
 const clienteActualizado = (cliente) => { clienteVisible.value = { ...clienteVisible.value, ...cliente }; };
 const abrirJuego = (juego) => { juegoSeleccionado.value = juego; };
 const cerrarJuego = () => { juegoSeleccionado.value = null; codigoGeneradoPorCuenta.value = {}; };
@@ -213,7 +231,10 @@ const copiarIngreso = async (proposito) => {
                                 <img v-if="item.imagen" :src="item.imagen" :alt="item.juego" class="h-full w-full object-cover" />
                                 <div v-else class="flex h-full items-center justify-center text-3xl">🎮</div>
                                 <span class="absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">{{ item.consola || '—' }}</span>
-                                <span v-if="totalSolicitudes(item)" class="absolute right-2 top-2 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-900">{{ totalSolicitudes(item) }} código(s)</span>
+                                <span class="absolute right-2 top-2 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold" :class="garantiaColorTarjeta(item.garantia_estado)">
+                                    <i class="fa-solid fa-shield-halved mr-1 text-[9px]"></i>{{ garantiaTexto(item.garantia_estado) }}
+                                </span>
+                                <span v-if="totalSolicitudes(item)" class="absolute bottom-2 right-2 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-900">{{ totalSolicitudes(item) }} código(s)</span>
                             </div>
                             <div class="p-3">
                                 <h3 class="line-clamp-2 text-sm font-bold leading-4 text-gray-900">{{ item.juego }}</h3>
@@ -251,6 +272,9 @@ const copiarIngreso = async (proposito) => {
                                 <p class="text-xs font-bold uppercase tracking-wide text-red-600">Datos del juego</p>
                                 <h2 class="mt-1 text-lg font-black text-gray-900">{{ juegoSeleccionado.juego }}</h2>
                                 <p class="mt-1 text-sm text-gray-500">{{ juegoSeleccionado.tipo_cuenta }} · {{ juegoSeleccionado.consola }} · {{ juegoSeleccionado.origen_texto }}</p>
+                                <span class="mt-2 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold" :class="garantiaColor(juegoSeleccionado.garantia_estado)">
+                                    <i class="fa-solid fa-shield-halved mr-1"></i>{{ garantiaTexto(juegoSeleccionado.garantia_estado) }}
+                                </span>
                             </div>
                         </div>
                         <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100" @click="cerrarJuego">
@@ -267,7 +291,12 @@ const copiarIngreso = async (proposito) => {
 
                     <div v-if="juegoSeleccionado.cuentas?.length" class="space-y-3">
                         <div v-for="(cuenta, indice) in juegoSeleccionado.cuentas" :key="indice" class="rounded-2xl border border-gray-200 p-4">
-                            <p v-if="juegoSeleccionado.cuentas.length > 1" class="mb-3 text-xs font-bold uppercase text-gray-500">Cuenta {{ indice + 1 }}</p>
+                            <div class="mb-3 flex items-center justify-between gap-2">
+                                <p v-if="juegoSeleccionado.cuentas.length > 1" class="text-xs font-bold uppercase text-gray-500">Cuenta {{ indice + 1 }}</p>
+                                <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold" :class="garantiaColor(cuenta.garantia_estado)">
+                                    <i class="fa-solid fa-shield-halved mr-1"></i>{{ garantiaTexto(cuenta.garantia_estado) }}
+                                </span>
+                            </div>
                             <div class="space-y-3">
                                 <div class="flex items-center justify-between gap-3">
                                     <div class="min-w-0"><p class="text-[11px] font-bold uppercase text-gray-500">Usuario</p><p class="mt-1 break-all font-semibold text-gray-900">{{ cuenta.usuario || 'No disponible' }}</p></div>

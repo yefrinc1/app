@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { confirmarOperacion, mostrarCarga, mostrarErrores, mostrarRespuesta } from '@/Utils/alertas';
+import { pagoJumpsellerSinNeto } from '@/Utils/jumpsellerNeto';
 
 const props = defineProps({
     pedido: { type: Object, required: true },
@@ -27,13 +28,9 @@ const asignadas = computed(() => props.pedido.detalles.reduce((suma, detalle) =>
 const entregadas = computed(() => props.pedido.detalles.reduce((suma, detalle) => suma + entregasActivas(detalle).filter((entrega) => entrega.estado === 'entregada').length, 0));
 const pendientesInventario = computed(() => props.pedido.detalles.reduce((suma, detalle) => suma + cantidadPendienteInventario(detalle), 0));
 const pedidoCerrado = computed(() => ['cancelado', 'reembolsado'].includes(props.pedido.estado) || props.pedido.estado_financiero === 'reembolsado');
-const esPagoJumpseller = (pago) => String(pago.metodo_pago || '').toLowerCase() === 'jumpseller';
-const pagosJumpsellerSinNeto = computed(() => (props.pedido.pagos || []).filter((pago) =>
-    pago.estado === 'aprobado'
-    && esPagoJumpseller(pago)
-    && !(pago.liquidaciones || []).length
+const faltaNetoJumpseller = computed(() => (props.pedido.pagos || []).some((pago) =>
+    pagoJumpsellerSinNeto(pago, props.pedido)
 ));
-const faltaNetoJumpseller = computed(() => pagosJumpsellerSinNeto.value.length > 0);
 const puedeGenerar = computed(() => ['pagado', 'reembolso_parcial'].includes(props.pedido.estado_financiero) && !pedidoCerrado.value && pendientesInventario.value > 0 && !faltaNetoJumpseller.value);
 const puedeCompletar = computed(() => asignadas.value === solicitadas.value && entregadas.value < solicitadas.value && !pedidoCerrado.value);
 const etiquetaEstado = (estado) => ({

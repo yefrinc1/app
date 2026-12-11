@@ -5,6 +5,23 @@ import { Link, usePage } from '@inertiajs/vue3';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 
 const page = usePage();
+const navidadActiva = computed(() => new Date().getMonth() === 11);
+const luces = Array.from({ length: 28 }, (_, indice) => ({
+    color: ['roja', 'dorada', 'verde', 'blanca'][indice % 4],
+    retraso: `${(indice % 7) * 0.18}s`,
+}));
+const copos = Array.from({ length: 16 }, (_, indice) => ({
+    izquierda: `${(indice * 37) % 100}%`,
+    retraso: `${-((indice * 1.7) % 12)}s`,
+    duracion: `${10 + (indice % 7)}s`,
+    tamano: `${7 + (indice % 4) * 3}px`,
+    opacidad: 0.18 + (indice % 5) * 0.08,
+}));
+const claseNavActiva = (activo) => activo
+    ? (navidadActiva.value
+        ? 'bg-gradient-to-r from-red-600 to-emerald-600 font-semibold text-white shadow-sm'
+        : 'bg-red-600 font-semibold text-white shadow-sm')
+    : 'text-gray-300 hover:bg-gray-800 hover:text-white';
 
 /*
 |--------------------------------------------------------------------------
@@ -481,7 +498,40 @@ const closeProfileMenu = () => {
 </script>
 
 <template>
-    <div class="min-h-screen bg-gray-100 lg:flex">
+    <div class="relative min-h-screen bg-gray-100 lg:flex" :class="{ 'panel-navidad pt-3': navidadActiva }">
+        <div
+            v-if="navidadActiva"
+            class="pointer-events-none fixed inset-x-0 top-0 z-[60] flex h-4 items-start justify-around"
+            aria-hidden="true"
+        >
+            <span class="absolute inset-x-0 top-0 h-px bg-emerald-900"></span>
+            <span
+                v-for="(luz, indice) in luces"
+                :key="indice"
+                class="luz-navidad relative h-2.5 w-2.5 rounded-full"
+                :class="`luz-${luz.color}`"
+                :style="{ animationDelay: luz.retraso }"
+            ></span>
+        </div>
+        <div
+            v-if="navidadActiva"
+            class="pointer-events-none fixed inset-0 z-20 overflow-hidden"
+            aria-hidden="true"
+        >
+            <span
+                v-for="(copo, indice) in copos"
+                :key="indice"
+                class="copo-nieve absolute -top-6 rounded-full bg-white"
+                :style="{
+                    left: copo.izquierda,
+                    width: copo.tamano,
+                    height: copo.tamano,
+                    opacity: copo.opacidad,
+                    animationDelay: copo.retraso,
+                    animationDuration: copo.duracion,
+                }"
+            ></span>
+        </div>
         <!-- Fondo oscuro móvil -->
         <Transition
             enter-active-class="transition-opacity duration-300"
@@ -508,6 +558,7 @@ const closeProfileMenu = () => {
                 sidebarCollapsed
                     ? 'w-20'
                     : 'w-72',
+                navidadActiva ? 'border-r border-emerald-900/60 shadow-[inset_-12px_0_28px_rgba(5,150,105,0.12)]' : '',
             ]"
         >
             <!-- Encabezado del menú -->
@@ -522,7 +573,7 @@ const closeProfileMenu = () => {
                 <!-- Logo -->
                 <Link
                     :href="route('dashboard')"
-                    class="flex items-center justify-center"
+                    class="relative flex items-center justify-center"
                     @click="closeMobileSidebar"
                 >
                     <ApplicationLogo
@@ -532,6 +583,10 @@ const closeProfileMenu = () => {
                                 : 'h-12 w-auto object-contain'
                         "
                     />
+                    <span
+                        v-if="navidadActiva"
+                        class="absolute -right-2 -top-1 text-lg drop-shadow"
+                    >🎅</span>
                 </Link>
 
                 <!-- Botón para contraer en escritorio -->
@@ -597,9 +652,7 @@ const closeProfileMenu = () => {
                         sidebarCollapsed
                             ? 'justify-center px-2'
                             : 'gap-3 px-3',
-                        route().current('dashboard')
-                            ? 'bg-red-600 text-white shadow-sm'
-                            : 'text-gray-300 hover:bg-gray-800 hover:text-white',
+                        claseNavActiva(route().current('dashboard')),
                     ]"
                     title="Dashboard"
                     @click="closeMobileSidebar"
@@ -631,7 +684,7 @@ const closeProfileMenu = () => {
                                 ? 'justify-center px-2'
                                 : 'justify-between px-3',
                             isSectionActive(section)
-                                ? 'bg-gray-800 text-red-400'
+                                ? (navidadActiva ? 'bg-gray-800 text-emerald-400' : 'bg-gray-800 text-red-400')
                                 : 'text-gray-300 hover:bg-gray-800 hover:text-white',
                         ]"
                         :title="
@@ -701,13 +754,7 @@ const closeProfileMenu = () => {
                                 :key="item.route"
                                 :href="route(item.route)"
                                 class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition"
-                                :class="
-                                    isRouteActive(
-                                        item.active ?? item.route
-                                    )
-                                        ? 'bg-red-600 font-semibold text-white shadow-sm'
-                                        : 'text-gray-400 hover:bg-gray-800 hover:text-white'
-                                "
+                                :class="claseNavActiva(isRouteActive(item.active ?? item.route))"
                                 @click="closeMobileSidebar"
                             >
                                 <span class="shrink-0 text-base">
@@ -730,9 +777,7 @@ const closeProfileMenu = () => {
                         sidebarCollapsed
                             ? 'justify-center px-2'
                             : 'gap-3 px-3',
-                        route().current('notificaciones.*')
-                            ? 'bg-red-600 text-white shadow-sm'
-                            : 'text-gray-300 hover:bg-gray-800 hover:text-white',
+                        claseNavActiva(route().current('notificaciones.*')),
                     ]"
                     title="Notificaciones"
                     @click="closeMobileSidebar"
@@ -822,7 +867,8 @@ const closeProfileMenu = () => {
                 >
                     <!-- Avatar -->
                     <div
-                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-600 font-bold text-white"
+                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold text-white"
+                        :class="navidadActiva ? 'bg-gradient-to-br from-red-600 to-emerald-600' : 'bg-red-600'"
                     >
                         {{
                             $page.props.auth.user.name
@@ -864,6 +910,14 @@ const closeProfileMenu = () => {
         <!-- Contenido principal -->
         <div class="min-w-0 flex-1">
             <!-- Barra superior móvil -->
+            <div
+                v-if="navidadActiva"
+                class="relative z-30 border-b border-red-200 bg-gradient-to-r from-red-50 via-amber-50 to-emerald-50"
+            >
+                <p class="px-4 py-2 text-center text-xs font-bold text-red-800 sm:text-sm">
+                    🎄 Panel admin · Navidad gamer · Felices fiestas y buenas ventas 🎁
+                </p>
+            </div>
             <header
                 class="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-200 bg-white px-4 shadow-sm lg:hidden"
             >
@@ -898,8 +952,12 @@ const closeProfileMenu = () => {
             <!-- Encabezado de la página -->
             <header
                 v-if="$slots.header"
-                class="border-b border-gray-200 bg-white shadow-sm"
+                class="relative border-b border-gray-200 bg-white shadow-sm"
             >
+                <div
+                    v-if="navidadActiva"
+                    class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-red-600 via-amber-400 to-emerald-600"
+                ></div>
                 <div
                     class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8"
                 >
@@ -944,5 +1002,41 @@ const closeProfileMenu = () => {
 
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
     background-color: #4b5563;
+}
+
+.panel-navidad {
+    background-image:
+        radial-gradient(circle at 88% 8%, rgba(220, 38, 38, 0.08), transparent 24%),
+        radial-gradient(circle at 12% 92%, rgba(5, 150, 105, 0.08), transparent 26%);
+}
+
+.copo-nieve {
+    animation: nevar linear infinite;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
+}
+
+.luz-navidad {
+    animation: destellar 1.8s ease-in-out infinite alternate;
+}
+
+.luz-roja { background: #ef4444; box-shadow: 0 0 9px #ef4444; }
+.luz-dorada { background: #fbbf24; box-shadow: 0 0 9px #fbbf24; }
+.luz-verde { background: #34d399; box-shadow: 0 0 9px #34d399; }
+.luz-blanca { background: #f8fafc; box-shadow: 0 0 9px #f8fafc; }
+
+@keyframes nevar {
+    0% { transform: translate3d(0, -5vh, 0) rotate(0deg); }
+    50% { transform: translate3d(18px, 52vh, 0) rotate(180deg); }
+    100% { transform: translate3d(-14px, 108vh, 0) rotate(360deg); }
+}
+
+@keyframes destellar {
+    from { opacity: 0.45; transform: scale(0.82); }
+    to { opacity: 1; transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .copo-nieve, .luz-navidad { animation: none; }
+    .copo-nieve { display: none; }
 }
 </style>

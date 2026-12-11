@@ -124,12 +124,13 @@ class ClientePedidoController extends Controller
                 'entregas' => fn ($query) => $query->where('estado', '!=', 'anulada')->orderBy('id'),
                 'entregas.correoJuego:id,juego,correo,contrasena',
                 'entregas.codigoVerificacion:id,codigo',
+                'entregas.ultimaEvidenciaInstalacion',
             ])
             ->latest('id')
             ->get();
 
         $ventas = $cliente->ventas()
-            ->with('correoJuego:id,juego,correo,contrasena')
+            ->with(['correoJuego:id,juego,correo,contrasena', 'ultimaEvidenciaInstalacion'])
             ->latest('id')
             ->get();
 
@@ -167,11 +168,13 @@ class ClientePedidoController extends Controller
                 'venta_id' => null,
                 'fecha' => $detalle->pedido?->created_at?->toIso8601String(),
                 'estado' => $detalle->pedido?->estado,
+                'garantia_estado' => $this->estadoGarantiaJuego($detalle->entregas, 'pedido'),
                 'cuentas' => $detalle->entregas->map(fn ($entrega) => [
                     'usuario' => $entrega->correoJuego?->correo,
                     'contrasena' => $entrega->correoJuego?->contrasena,
                     'codigo' => $entrega->codigoVerificacion?->codigo,
                     'estado' => $entrega->estado,
+                    'garantia_estado' => $this->estadoGarantia($entrega->ultimaEvidenciaInstalacion?->estado),
                     'solicitudes' => $this->mapaSolicitudes($porEntrega->get($entrega->id, collect())),
                 ])->values(),
             ];
@@ -195,17 +198,48 @@ class ClientePedidoController extends Controller
                     'venta_id' => $venta->id,
                     'fecha' => $venta->created_at?->toIso8601String(),
                     'estado' => $venta->estado ?: 'activa',
+                    'garantia_estado' => $this->estadoGarantiaJuego(collect([$venta]), 'historica'),
                     'cuentas' => [[
                         'usuario' => $venta->correoJuego?->correo,
                         'contrasena' => $venta->correoJuego?->contrasena,
                         'codigo' => null,
                         'estado' => $venta->estado ?: 'activa',
+                        'garantia_estado' => $this->estadoGarantiaJuego(collect([$venta]), 'historica'),
                         'solicitudes' => $this->mapaSolicitudes($porVenta->get($venta->id, collect())),
                     ]],
                 ];
             });
 
         return $pedidos->concat($historicas)->sortByDesc('fecha')->values();
+    }
+
+    private function estadoGarantia(?string $estadoEvidencia): string
+    {
+        return match ($estadoEvidencia) {
+            'aprobada' => 'activa',
+            'en_revision' => 'en_revision',
+            'rechazada' => 'requiere_correccion',
+            default => 'pendiente',
+        };
+    }
+
+    private function estadoGarantiaJuego(Collection $registros, string $origen): string
+    {
+        $estados = $registros->map(
+            fn ($registro) => $this->estadoGarantia($registro->ultimaEvidenciaInstalacion?->estado)
+        );
+
+        if ($estados->contains('activa')) {
+            return 'activa';
+        }
+        if ($estados->contains('en_revision')) {
+            return 'en_revision';
+        }
+        if ($estados->contains('requiere_correccion')) {
+            return 'requiere_correccion';
+        }
+
+        return $origen === 'historica' ? 'antigua' : 'pendiente';
     }
 
     private function mapaSolicitudes(Collection $solicitudes): Collection

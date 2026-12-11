@@ -9,6 +9,7 @@ import LayoutPageHeader from '@/Layouts/LayoutPageHeader.vue';
 import { ref, watch } from "vue";
 import axios from "axios";
 import Swal from 'sweetalert2';
+import { copiarTexto } from '@/Utils/portapapeles';
 
 const props = defineProps({
     modelValue: String,
@@ -33,6 +34,28 @@ const sugerencias = ref([]);
 const contrasena = ref();
 const codigoVF = ref();
 const habilitarContrasena = ref(false);
+const correoSeleccionado = ref('');
+const copiado = ref(null);
+const claseBotonCopiar = 'flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-red-500 to-amber-500 text-white shadow-md transition hover:from-red-600 hover:to-amber-500 disabled:cursor-not-allowed disabled:opacity-40';
+
+const copiarCampo = async (texto, clave) => {
+    const valor = String(texto ?? '').trim();
+    if (!valor) {
+        return;
+    }
+
+    try {
+        await copiarTexto(valor);
+        copiado.value = clave;
+        setTimeout(() => {
+            if (copiado.value === clave) {
+                copiado.value = null;
+            }
+        }, 1400);
+    } catch (error) {
+        console.error('No se pudo copiar:', error);
+    }
+};
 
 // Observa cambios en modelValue y actualiza searchQuery
 watch(
@@ -42,23 +65,48 @@ watch(
     }
 );
 
+const textoCorreo = () => String(form.correo ?? '').trim();
+
+const esMismoCorreo = (correo) =>
+    String(correo ?? '').trim().toLowerCase() === textoCorreo().toLowerCase();
+
 // Función para buscar correos en el backend
 const buscarCorreos = async () => {
-    habilitarContrasena.value = false;
     form.errors.correo = '';
+    const escrito = textoCorreo();
 
-    if (form.correo.length < 1) {
+    if (escrito.length < 1) {
         sugerencias.value = [];
+        habilitarContrasena.value = false;
+        correoSeleccionado.value = '';
         return;
+    }
+
+    if (correoSeleccionado.value && !esMismoCorreo(correoSeleccionado.value)) {
+        habilitarContrasena.value = false;
+        correoSeleccionado.value = '';
+        contrasena.value = '';
+        codigoVF.value = '';
     }
 
     try {
         const { data } = await axios.get(route("buscar-correos"), {
-            params: { q: form.correo },
+            params: { q: escrito },
         });
         sugerencias.value = data;
 
-        if (sugerencias.value.length == 0) {
+        const coincidenciaExacta = (data || []).find((correo) => esMismoCorreo(correo.correo));
+        if (coincidenciaExacta) {
+            if (esMismoCorreo(correoSeleccionado.value)) {
+                sugerencias.value = [];
+                return;
+            }
+
+            await seleccionarCorreo(coincidenciaExacta);
+            return;
+        }
+
+        if (!data.length) {
             form.errors.correo = 'No se encontró ningún correo';
         }
     } catch (error) {
@@ -68,16 +116,17 @@ const buscarCorreos = async () => {
 
 // Función para seleccionar un correo
 const seleccionarCorreo = async (correo) => {
-    form.correo = correo.correo; // Asigna el valor seleccionado
+    form.correo = correo.correo;
     contrasena.value = correo.contrasena;
-    sugerencias.value = []; // Oculta la lista
-    emit("update:modelValue", correo.correo); // Actualiza el v-model
+    sugerencias.value = [];
+    correoSeleccionado.value = correo.correo;
+    emit("update:modelValue", correo.correo);
 
     try {
         const { data } = await axios.get(route("consultar-codigo"), {
-                params: { correo: form.correo },
+            params: { correo: correo.correo },
         });
-        
+
         codigoVF.value = data;
         habilitarContrasena.value = true;
     } catch (error) {
@@ -117,6 +166,7 @@ const submitForm = () => {
             });
             form.reset();
             habilitarContrasena.value = false;
+            correoSeleccionado.value = '';
             codigoVF.value = "";
             contrasena.value = "";
         },
@@ -149,138 +199,140 @@ const submitForm = () => {
                         <div>
                             <InputLabel for="correo" :value="$t('Email')" />
 
-                            <div class="relative w-full">
-                                <TextInput
-                                    id="correo"
-                                    ref="correo"
-                                    v-model="form.correo"
-                                    @input="buscarCorreos"
-                                    type="text"
-                                    class="mt-1 w-full"
-                                    autocomplete="off"
-                                    required
-                                />
+                            <div class="mt-1 flex items-start gap-2">
+                                <div class="relative w-full min-w-0">
+                                    <TextInput
+                                        id="correo"
+                                        ref="correo"
+                                        v-model="form.correo"
+                                        @input="buscarCorreos"
+                                        type="text"
+                                        class="w-full"
+                                        autocomplete="off"
+                                        required
+                                    />
 
-                                <ul
-                                    v-if="form.correo !== '' && sugerencias.length !== 0"
-                                    class="absolute bg-white border border-gray-300 w-full mt-1 rounded-md shadow-md"
-                                >
-                                    <li
-                                        v-for="correo in sugerencias"
-                                        :key="correo.id"
-                                        @click="seleccionarCorreo(correo)"
-                                        class="p-2 cursor-pointer bg-white hover:bg-gray-100 text-black"
+                                    <ul
+                                        v-if="form.correo !== '' && sugerencias.length !== 0"
+                                        class="absolute z-20 bg-white border border-gray-300 w-full mt-1 rounded-md shadow-md"
                                     >
-                                        {{ correo.correo }}
-                                    </li>
-                                </ul>
+                                        <li
+                                            v-for="correo in sugerencias"
+                                            :key="correo.id"
+                                            @click="seleccionarCorreo(correo)"
+                                            class="p-2 cursor-pointer bg-white hover:bg-gray-100 text-black"
+                                        >
+                                            {{ correo.correo }}
+                                        </li>
+                                    </ul>
+                                </div>
+                                <button
+                                    v-if="habilitarContrasena"
+                                    type="button"
+                                    :class="claseBotonCopiar"
+                                    :title="copiado === 'correo' ? 'Copiado' : 'Copiar correo'"
+                                    @click="copiarCampo(form.correo, 'correo')"
+                                >
+                                    <i :class="copiado === 'correo' ? 'fa-solid fa-check' : 'fa-regular fa-copy'"></i>
+                                </button>
                             </div>
                         
                             <InputError class="mt-2" :message="form.errors.correo" />
                         </div>
 
-                        <div v-if="habilitarContrasena" class="flex items-center gap-4 w-full">
-                            <div class="w-full">
+                        <div v-if="habilitarContrasena" class="flex items-start gap-4 w-full">
+                            <div class="min-w-0 flex-1">
                                 <InputLabel :value="$t('Password')" />
-                                <TextInput
-                                    v-model="contrasena"
-                                    type="text"
-                                    class="mt-1 w-full"
-                                    disabled="true"
-                                />
+                                <div class="mt-1 flex items-center gap-2">
+                                    <TextInput
+                                        v-model="contrasena"
+                                        type="text"
+                                        class="w-full"
+                                        disabled="true"
+                                    />
+                                    <button
+                                        type="button"
+                                        :class="claseBotonCopiar"
+                                        :disabled="!String(contrasena || '').trim()"
+                                        :title="copiado === 'contrasena' ? 'Copiado' : 'Copiar contraseña'"
+                                        @click="copiarCampo(contrasena, 'contrasena')"
+                                    >
+                                        <i :class="copiado === 'contrasena' ? 'fa-solid fa-check' : 'fa-regular fa-copy'"></i>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div class="w-1/3">
+                            <div class="w-1/3 min-w-[8rem]">
                                 <InputLabel value="Codigo" />
-                                <TextInput
-                                    v-model="codigoVF"
-                                    type="text"
-                                    class="mt-1 w-full"
-                                    disabled="true"
-                                />
+                                <div class="mt-1 flex items-center gap-2">
+                                    <TextInput
+                                        v-model="codigoVF"
+                                        type="text"
+                                        class="w-full"
+                                        disabled="true"
+                                    />
+                                    <button
+                                        type="button"
+                                        :class="claseBotonCopiar"
+                                        :disabled="!String(codigoVF || '').trim()"
+                                        :title="copiado === 'codigo-actual' ? 'Copiado' : 'Copiar código'"
+                                        @click="copiarCampo(codigoVF, 'codigo-actual')"
+                                    >
+                                        <i :class="copiado === 'codigo-actual' ? 'fa-solid fa-check' : 'fa-regular fa-copy'"></i>
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
                         <div>
                             <InputLabel for="codigo" value="Codigos" />
 
-                            <div class="relative">
-                                <textarea
-                                    id="codigo"
-                                    ref="codigo"
-                                    rows="4"
-                                    v-model="form.codigo"
-                                    required
-                                    class="
-                                        mt-1
-                                        block
-                                        w-full
+                            <textarea
+                                id="codigo"
+                                ref="codigo"
+                                rows="4"
+                                v-model="form.codigo"
+                                required
+                                class="
+                                    mt-1
+                                    block
+                                    w-full
 
-                                        rounded-xl
+                                    rounded-xl
 
-                                        border
-                                        border-red-500/30
+                                    border
+                                    border-red-500/30
 
-                                        bg-gradient-to-r
-                                        from-white
-                                        via-red-50
-                                        to-amber-50
+                                    bg-gradient-to-r
+                                    from-white
+                                    via-red-50
+                                    to-amber-50
 
-                                        px-4
-                                        py-3
-                                        pr-12
+                                    px-4
+                                    py-3
 
-                                        text-gray-800
-                                        font-medium
+                                    text-gray-800
+                                    font-medium
 
-                                        shadow-md
+                                    shadow-md
 
-                                        transition-all
-                                        duration-300
+                                    transition-all
+                                    duration-300
 
-                                        hover:border-red-500/50
+                                    hover:border-red-500/50
 
-                                        focus:outline-none
-                                        focus:border-amber-500
+                                    focus:outline-none
+                                    focus:border-amber-500
 
-                                        focus:ring-4
-                                        focus:ring-red-500/20
+                                    focus:ring-4
+                                    focus:ring-red-500/20
 
-                                        focus:shadow-lg
-                                        focus:shadow-red-500/20
+                                    focus:shadow-lg
+                                    focus:shadow-red-500/20
 
-                                        resize-y
-                                    "
-                                ></textarea>
-
-                                <div
-                                    class="
-                                        pointer-events-none
-                                        absolute
-                                        top-4
-                                        right-4
-
-                                        flex
-                                        items-center
-                                        justify-center
-
-                                        h-8
-                                        w-8
-
-                                        rounded-lg
-
-                                        bg-gradient-to-r
-                                        from-red-500
-                                        to-amber-500
-
-                                        text-white
-
-                                        shadow-md
-                                    "
-                                >
-                                    <i class="fa-solid fa-key"></i>
-                                </div>
-                            </div>
+                                    resize-y
+                                "
+                            ></textarea>
 
 
                             <InputError :message="form.errors.codigo" class="mt-2" />

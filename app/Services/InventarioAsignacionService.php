@@ -442,16 +442,7 @@ class InventarioAsignacionService
 
     private function asegurarNetoJumpseller(Pedido $pedido): void
     {
-        $pedido->loadMissing('pagos.liquidaciones');
-
-        $sinNeto = $pedido->pagos
-            ->where('estado', 'aprobado')
-            ->filter(function ($pago) {
-                return strcasecmp((string) $pago->metodo_pago, 'Jumpseller') === 0
-                    && $pago->liquidaciones->isEmpty();
-            });
-
-        if ($sinNeto->isNotEmpty()) {
+        if ($pedido->faltanNetosJumpseller()) {
             throw ValidationException::withMessages([
                 'pago' => 'Los pagos por Jumpseller deben tener el valor neto registrado antes de generar inventario.',
             ]);
