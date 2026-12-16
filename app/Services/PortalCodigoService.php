@@ -176,7 +176,7 @@ class PortalCodigoService
 
     private function permiteCodigo(array $cuenta): bool
     {
-        return in_array(Str::lower((string) ($cuenta['tipo_cuenta'] ?? '')), ['primaria', 'secundaria'], true);
+        return $this->esPrimaria($cuenta);
     }
 
     private function ultimaSolicitudCliente(int $clienteId, array $cuenta): ?PortalCodigoSolicitud

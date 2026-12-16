@@ -64,6 +64,7 @@ const youtubeEmbedDe = (url) => {
 const youtubeEmbed = computed(() => youtubeEmbedDe(props.juego.tutorial));
 const youtubeEmbedCandado = computed(() => youtubeEmbedDe(props.juego.tutorial_candado));
 const verificacion = computed(() => props.juego.verificacion || {});
+const esSecundaria = computed(() => String(props.juego.tipo_cuenta || '').toLowerCase() === 'secundaria');
 const mostrarAyudaCandado = computed(() => props.garantia.estado === 'activa' || props.garantia.saltar_evidencia);
 const candadoAbierto = ref(false);
 const datosAbiertos = ref(false);
@@ -277,7 +278,7 @@ const enviarEvidencia = async () => {
                         </span>
                         <span>
                             <span class="block font-black text-white">No funciona o tiene candado</span>
-                            <span class="mt-1 block text-sm leading-5 text-slate-300">Ver el video y generar un código si hace falta.</span>
+                            <span class="mt-1 block text-sm leading-5 text-slate-300">{{ esSecundaria ? 'Ver el video para organizar el juego.' : 'Ver el video y generar un código si hace falta.' }}</span>
                         </span>
                     </button>
                 </div>
@@ -552,7 +553,7 @@ const enviarEvidencia = async () => {
                                 </div>
                             </div>
 
-                            <div v-if="verificacion.permite_codigo && juego.codigo && !verificacion.es_instalacion && !verificacion.puede_solicitar" class="mt-4 rounded-xl border border-white/10 bg-slate-950 px-4 py-3">
+                            <div v-if="!esSecundaria && verificacion.permite_codigo && juego.codigo && !verificacion.es_instalacion && !verificacion.puede_solicitar" class="mt-4 rounded-xl border border-white/10 bg-slate-950 px-4 py-3">
                                 <div class="flex items-start justify-between gap-3">
                                     <div class="min-w-0">
                                         <p class="text-xs font-bold uppercase tracking-wide text-slate-400">Código de verificación</p>
@@ -564,11 +565,11 @@ const enviarEvidencia = async () => {
                                     </button>
                                 </div>
                             </div>
-                            <button v-else-if="verificacion.permite_codigo && verificacion.puede_solicitar" type="button" class="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-red-600 px-5 py-3 text-sm font-black hover:bg-red-500" @click="solicitarCodigo">
+                            <button v-else-if="!esSecundaria && verificacion.permite_codigo && verificacion.puede_solicitar" type="button" class="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-red-600 px-5 py-3 text-sm font-black hover:bg-red-500" @click="solicitarCodigo">
                                 <i class="fa-solid fa-key mr-2"></i>Generar código de verificación
                             </button>
-                            <p v-else-if="verificacion.permite_codigo && verificacion.sin_stock" class="mt-4 text-sm text-amber-200">Estamos recargando códigos para esta cuenta. Escribe a soporte MRJUEGOZ.</p>
-                            <p v-else-if="verificacion.permite_codigo && !verificacion.tiene_correo" class="mt-4 text-sm text-amber-200">Esta cuenta no tiene códigos asociados. Escribe a soporte MRJUEGOZ.</p>
+                            <p v-else-if="!esSecundaria && verificacion.permite_codigo && verificacion.sin_stock" class="mt-4 text-sm text-amber-200">Estamos recargando códigos para esta cuenta. Escribe a soporte MRJUEGOZ.</p>
+                            <p v-else-if="!esSecundaria && verificacion.permite_codigo && !verificacion.tiene_correo" class="mt-4 text-sm text-amber-200">Esta cuenta no tiene códigos asociados. Escribe a soporte MRJUEGOZ.</p>
                         </div>
                     </div>
                 </div>

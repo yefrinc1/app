@@ -357,24 +357,28 @@ const opcionesDona = { responsive: true, maintainAspectRatio: false, plugins: { 
                         <div>
                             <InputLabel for="buscar-madre-movimiento" value="Agregar madres" />
                             <div class="relative">
-                                <TextInput id="buscar-madre-movimiento" v-model="busquedaMadre" class="mt-1 block w-full" autocomplete="off" placeholder="Filtra las madres disponibles por correo..." @input="buscarMadres" @focus="!busquedaMadre && consultarMadresDisponibles()" />
+                                <TextInput id="buscar-madre-movimiento" v-model="busquedaMadre" class="mt-1 block w-full" autocomplete="off" placeholder="Filtra madres con hijos sin juego..." @input="buscarMadres" @focus="!busquedaMadre && consultarMadresDisponibles()" />
                                 <div v-if="buscandoMadres" class="absolute right-3 top-3 text-gray-400"><i class="fa-solid fa-spinner fa-spin"></i></div>
                                 <div v-if="mostrarOpcionesMadres && madresEncontradas.length" class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border bg-white p-1 shadow-xl">
                                     <div class="sticky top-0 flex items-center justify-between gap-3 bg-white px-3 py-2">
-                                        <p class="text-xs font-black uppercase tracking-wide text-gray-400">Madres disponibles</p>
+                                        <p class="text-xs font-black uppercase tracking-wide text-gray-400">Madres con hijos sin juego</p>
                                         <button type="button" class="rounded-lg px-2 py-1 text-xs font-bold text-gray-500 hover:bg-gray-100 hover:text-gray-800" @click="mostrarOpcionesMadres = false"><i class="fa-solid fa-xmark mr-1"></i>Cerrar</button>
                                     </div>
                                     <button v-for="madre in madresEncontradas" :key="madre.id" type="button" class="flex w-full items-center justify-between gap-3 rounded-lg p-3 text-left hover:bg-red-50" @click="agregarMadre(madre)">
-                                        <span><span class="block font-bold text-gray-900">#{{ madre.id }} · {{ madre.correo }}</span><span class="mt-1 block text-xs text-gray-500">Saldo actual: {{ madre.saldo_usd }} {{ monedaMadreDe(madre.moneda_saldo) }} · {{ moneda(madre.saldo_cop) }}</span></span>
+                                        <span>
+                                            <span class="block font-bold text-gray-900">#{{ madre.id }} · {{ madre.correo }}</span>
+                                            <span class="mt-1 block text-xs text-gray-500">Saldo actual: {{ madre.saldo_usd }} {{ monedaMadreDe(madre.moneda_saldo) }} · {{ moneda(madre.saldo_cop) }}</span>
+                                            <span class="mt-1 block text-xs font-semibold text-amber-700">{{ madre.hijos_sin_juego }} {{ madre.hijos_sin_juego === 1 ? 'hijo sin juego' : 'hijos sin juego' }}</span>
+                                        </span>
                                         <i class="fa-solid fa-plus text-red-600"></i>
                                     </button>
                                 </div>
                             </div>
                             <p v-if="mostrarOpcionesMadres && madresConsultadas && !buscandoMadres && !madresEncontradas.length && busquedaMadre.trim().length !== 1" class="mt-2 rounded-xl border border-dashed border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
                                 <i class="fa-solid fa-circle-info mr-2 text-amber-600"></i>
-                                <template v-if="busquedaMadre.trim().length >= 2">No se encontraron madres disponibles con ese correo.</template>
-                                <template v-else-if="form.cargas_madres.length">Ya agregaste todas las madres disponibles.</template>
-                                <template v-else>No hay madres disponibles para seleccionar.</template>
+                                <template v-if="busquedaMadre.trim().length >= 2">No hay madres con hijos sin juego para ese correo.</template>
+                                <template v-else-if="form.cargas_madres.length">Ya agregaste todas las madres con hijos pendientes.</template>
+                                <template v-else>No hay madres con hijos sin juego para seleccionar.</template>
                             </p>
                             <p v-else-if="mostrarOpcionesMadres && busquedaMadre.trim().length === 1" class="mt-2 text-xs font-semibold text-gray-500">Escribe al menos 2 caracteres para filtrar.</p>
                         </div>

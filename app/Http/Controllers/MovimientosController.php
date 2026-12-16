@@ -250,7 +250,8 @@ class MovimientosController extends Controller
 
         return response()->json(
             CorreoMadre::query()
-                ->where('disponible', 1)
+                ->withCount(['correosJuegos as hijos_sin_juego' => fn ($query) => $query->hijosReales()->where(fn ($hijos) => $hijos->whereNull('juego')->orWhere('juego', ''))])
+                ->whereHas('correosJuegos', fn ($query) => $query->hijosReales()->where(fn ($hijos) => $hijos->whereNull('juego')->orWhere('juego', '')))
                 ->when($datos['q'] ?? null, fn ($query, $termino) => $query->where('correo', 'like', '%'.$termino.'%'))
                 ->orderBy('correo')
                 ->limit(30)

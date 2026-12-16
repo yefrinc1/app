@@ -17,31 +17,36 @@ class PortalCodigoSecundariaTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_una_cuenta_secundaria_puede_generar_un_codigo_por_dia(): void
+    public function test_una_cuenta_secundaria_no_puede_generar_codigo_en_ayuda_del_candado(): void
     {
         $usuario = User::factory()->create();
         $cliente = Cliente::create(['nombre' => 'Cliente secundaria']);
-        $correoJuego = $this->crearCorreoJuego();
-        $venta = Ventas::create([
-            'cliente_id' => $cliente->id,
-            'id_correo_juego' => $correoJuego->id,
-            'cliente' => 'Cliente secundaria',
-            'tipo_cuenta' => 'Secundaria',
-            'consola' => 'PS5',
-            'precio' => 30000,
-            'moneda' => 'COP',
-            'medio_pago' => 'Efectivo',
-            'id_usuario' => $usuario->id,
-        ]);
+        $venta = $this->crearVenta($cliente, $usuario, 'Secundaria', 'secundaria@example.com');
+        $this->crearCodigos($venta->id_correo_juego, ['111111', '222222']);
 
-        foreach (['111111', '222222'] as $codigo) {
-            CodigoVerificacion::create([
-                'id_correo_juego' => $correoJuego->id,
-                'codigo' => $codigo,
-                'disponible' => 1,
-                'respaldo' => 0,
-            ]);
+        $servicio = app(PortalCodigoService::class);
+        $estado = $servicio->estado($cliente->id, 'historica', $venta->id, 'activa');
+
+        $this->assertFalse($estado['permite_codigo']);
+        $this->assertFalse($estado['puede_solicitar']);
+
+        try {
+            $servicio->solicitar($cliente->id, $usuario->id, 'historica', $venta->id, '127.0.0.1', 'Prueba');
+            $this->fail('La cuenta secundaria no debía generar un código.');
+        } catch (ValidationException $excepcion) {
+            $this->assertSame(
+                'Este tipo de cuenta no permite generar códigos de verificación.',
+                $excepcion->errors()['codigo'][0]
+            );
         }
+    }
+
+    public function test_una_cuenta_primaria_si_puede_generar_un_codigo_por_dia(): void
+    {
+        $usuario = User::factory()->create();
+        $cliente = Cliente::create(['nombre' => 'Cliente primaria']);
+        $venta = $this->crearVenta($cliente, $usuario, 'Primaria', 'primaria@example.com');
+        $this->crearCodigos($venta->id_correo_juego, ['111111', '222222']);
 
         $servicio = app(PortalCodigoService::class);
         $estadoInicial = $servicio->estado($cliente->id, 'historica', $venta->id, 'activa');
@@ -66,10 +71,39 @@ class PortalCodigoSecundariaTest extends TestCase
         $servicio->solicitar($cliente->id, $usuario->id, 'historica', $venta->id, null, null);
     }
 
-    private function crearCorreoJuego(): CorreoJuego
+    private function crearVenta(Cliente $cliente, User $usuario, string $tipoCuenta, string $correo): Ventas
+    {
+        $correoJuego = $this->crearCorreoJuego($correo);
+
+        return Ventas::create([
+            'cliente_id' => $cliente->id,
+            'id_correo_juego' => $correoJuego->id,
+            'cliente' => $cliente->nombre,
+            'tipo_cuenta' => $tipoCuenta,
+            'consola' => 'PS5',
+            'precio' => 30000,
+            'moneda' => 'COP',
+            'medio_pago' => 'Efectivo',
+            'id_usuario' => $usuario->id,
+        ]);
+    }
+
+    private function crearCodigos(int $correoJuegoId, array $codigos): void
+    {
+        foreach ($codigos as $codigo) {
+            CodigoVerificacion::create([
+                'id_correo_juego' => $correoJuegoId,
+                'codigo' => $codigo,
+                'disponible' => 1,
+                'respaldo' => 0,
+            ]);
+        }
+    }
+
+    private function crearCorreoJuego(string $correo): CorreoJuego
     {
         $globalId = DB::table('correo_globales')->insertGetId([
-            'correo' => 'secundaria-global@example.com',
+            'correo' => 'global-'.$correo,
             'disponible' => 1,
             'created_at' => now(),
             'updated_at' => now(),
@@ -77,13 +111,13 @@ class PortalCodigoSecundariaTest extends TestCase
 
         return CorreoJuego::create([
             'id_correo_globales' => $globalId,
-            'juego' => 'Juego secundario',
-            'correo' => 'secundaria@example.com',
+            'juego' => 'Juego portal',
+            'correo' => $correo,
             'contrasena' => 'secreta',
             'fecha_nacimiento' => '2001-01-01',
             'primaria_ps4' => 2,
             'primaria_ps5' => 2,
-            'secundaria' => 1,
+            'secundaria' => $correo === 'secundaria@example.com' ? 1 : 0,
             'disponible' => 0,
         ]);
     }
