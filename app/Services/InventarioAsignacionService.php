@@ -218,7 +218,8 @@ class InventarioAsignacionService
 
         $query = CorreoJuego::query()
             ->where('juego', $detalle->juego)
-            ->where('disponible', 1);
+            ->where('disponible', 1)
+            ->where('suspendido', 0);
 
         if ($detalle->tipo_cuenta === 'Primaria') {
             $query->where($licencia, '<', 2)
@@ -464,7 +465,8 @@ class InventarioAsignacionService
     {
         $query = CorreoJuego::query()
             ->where('juego', $detalle->juego)
-            ->where('disponible', 1);
+            ->where('disponible', 1)
+            ->where('suspendido', 0);
 
         if ($detalle->tipo_cuenta === 'Primaria') {
             $licencia = $detalle->consola === 'PS4' ? 'primaria_ps4' : 'primaria_ps5';

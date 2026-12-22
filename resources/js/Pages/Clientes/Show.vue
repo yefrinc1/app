@@ -299,7 +299,13 @@ const copiarIngreso = async (proposito) => {
                             </div>
                             <div class="space-y-3">
                                 <div class="flex items-center justify-between gap-3">
-                                    <div class="min-w-0"><p class="text-[11px] font-bold uppercase text-gray-500">Usuario</p><p class="mt-1 break-all font-semibold text-gray-900">{{ cuenta.usuario || 'No disponible' }}</p></div>
+                                    <div class="min-w-0">
+                                        <p class="text-[11px] font-bold uppercase text-gray-500">Usuario</p>
+                                        <p class="mt-1 break-all font-semibold text-gray-900">{{ cuenta.usuario || 'No disponible' }}</p>
+                                        <span v-if="cuenta.suspendido" class="mt-1 inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">
+                                            <i class="fa-solid fa-ban mr-1"></i>Correo suspendido
+                                        </span>
+                                    </div>
                                     <SecondaryButton v-if="cuenta.usuario" type="button" class="shrink-0" @click="copiarDato(cuenta.usuario, 'Usuario')">Copiar</SecondaryButton>
                                 </div>
                                 <div class="flex items-center justify-between gap-3">

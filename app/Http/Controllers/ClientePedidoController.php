@@ -122,7 +122,7 @@ class ClientePedidoController extends Controller
             ->with([
                 'pedido:id,codigo,cliente_id,estado,created_at',
                 'entregas' => fn ($query) => $query->where('estado', '!=', 'anulada')->orderBy('id'),
-                'entregas.correoJuego:id,juego,correo,contrasena',
+                'entregas.correoJuego:id,juego,correo,contrasena,suspendido',
                 'entregas.codigoVerificacion:id,codigo',
                 'entregas.ultimaEvidenciaInstalacion',
             ])
@@ -130,7 +130,7 @@ class ClientePedidoController extends Controller
             ->get();
 
         $ventas = $cliente->ventas()
-            ->with(['correoJuego:id,juego,correo,contrasena', 'ultimaEvidenciaInstalacion'])
+            ->with(['correoJuego:id,juego,correo,contrasena,suspendido', 'ultimaEvidenciaInstalacion'])
             ->latest('id')
             ->get();
 
@@ -174,6 +174,7 @@ class ClientePedidoController extends Controller
                     'contrasena' => $entrega->correoJuego?->contrasena,
                     'codigo' => $entrega->codigoVerificacion?->codigo,
                     'estado' => $entrega->estado,
+                    'suspendido' => (bool) $entrega->correoJuego?->suspendido,
                     'garantia_estado' => $this->estadoGarantia($entrega->ultimaEvidenciaInstalacion?->estado),
                     'solicitudes' => $this->mapaSolicitudes($porEntrega->get($entrega->id, collect())),
                 ])->values(),
@@ -204,6 +205,7 @@ class ClientePedidoController extends Controller
                         'contrasena' => $venta->correoJuego?->contrasena,
                         'codigo' => null,
                         'estado' => $venta->estado ?: 'activa',
+                        'suspendido' => (bool) $venta->correoJuego?->suspendido,
                         'garantia_estado' => $this->estadoGarantiaJuego(collect([$venta]), 'historica'),
                         'solicitudes' => $this->mapaSolicitudes($porVenta->get($venta->id, collect())),
                     ]],

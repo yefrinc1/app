@@ -225,6 +225,13 @@ const formatearFecha = (fecha) => {
                                                 <i class="fa-solid fa-crown"></i>
                                                 Madre
                                             </span>
+                                            <span
+                                                v-if="correo.suspendido"
+                                                class="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800"
+                                            >
+                                                <i class="fa-solid fa-ban"></i>
+                                                Suspendido
+                                            </span>
                                         </div>
                                     </td>
                                     <td class="px-4 py-3">

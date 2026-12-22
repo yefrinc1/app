@@ -17,7 +17,7 @@ class CorreoJuegoController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('can:correos.juegos', ['only' => ['index', 'create', 'store', 'update', 'destroy']]);
+        $this->middleware('can:correos.juegos', ['only' => ['index', 'create', 'store', 'update', 'destroy', 'actualizarSuspension']]);
         $this->middleware('can:correos.juegos.manual', ['only' => ['crearJuegoManual', 'storeManual']]);
     }
     
@@ -272,7 +272,7 @@ class CorreoJuegoController extends Controller
                 'juego' => $request->juego,
                 'precio_usd' => $request->precio_usd,
                 'precio_cop' => $precioCOP,
-                'disponible' => $this->correoDisponible($primariaPs4, $primariaPs5, (int) $validatedData['secundaria']),
+                'disponible' => $this->correoDisponible($primariaPs4, $primariaPs5, (int) $validatedData['secundaria'], (bool) $correoJuego->suspendido),
                 'primaria_ps4' => $primariaPs4,
                 'primaria_ps5' => $primariaPs5,
                 'secundaria' => $validatedData['secundaria'],
@@ -292,7 +292,7 @@ class CorreoJuegoController extends Controller
                 'contrasena' => $request->contrasena,
                 'fecha_nacimiento' => $request->fecha_nacimiento,
                 'juego' => $request->juego,
-                'disponible' => $this->correoDisponible($primariaPs4, $primariaPs5, (int) $validatedData['secundaria']),
+                'disponible' => $this->correoDisponible($primariaPs4, $primariaPs5, (int) $validatedData['secundaria'], (bool) $correoJuego->suspendido),
                 'primaria_ps4' => $primariaPs4,
                 'primaria_ps5' => $primariaPs5,
                 'secundaria' => $validatedData['secundaria'],
@@ -370,8 +370,34 @@ class CorreoJuegoController extends Controller
         return [$primariaPs4, $primariaPs5];
     }
 
-    private function correoDisponible(int $primariaPs4, int $primariaPs5, int $secundaria): int
+    public function actualizarSuspension(Request $request, CorreoJuego $correo_juego)
     {
+        $datos = $request->validate([
+            'suspendido' => ['required', 'boolean'],
+        ]);
+
+        $suspendido = (bool) $datos['suspendido'];
+        $correo_juego->update([
+            'suspendido' => $suspendido,
+            'disponible' => $this->correoDisponible(
+                (int) $correo_juego->primaria_ps4,
+                (int) $correo_juego->primaria_ps5,
+                (int) $correo_juego->secundaria,
+                $suspendido
+            ),
+        ]);
+
+        return back()->with('success', $suspendido
+            ? 'La cuenta quedó suspendida y ya no está disponible.'
+            : 'La cuenta se reactivó.');
+    }
+
+    private function correoDisponible(int $primariaPs4, int $primariaPs5, int $secundaria, bool $suspendido = false): int
+    {
+        if ($suspendido) {
+            return 0;
+        }
+
         return $primariaPs4 === 2 && $primariaPs5 === 2 && $secundaria === 1 ? 0 : 1;
     }
 
@@ -456,7 +482,7 @@ class CorreoJuegoController extends Controller
             SUM(COALESCE(precio_cop, 0)) valor_inventario")->first();
 
         $puedeVerDatos = $request->user()->can('inventario.datos.completos');
-        $columnas = ['id', 'id_correo_madre', 'es_cuenta_madre', 'juego', 'primaria_ps4', 'primaria_ps5', 'secundaria', 'disponible', 'precio_cop', 'created_at'];
+        $columnas = ['id', 'id_correo_madre', 'es_cuenta_madre', 'juego', 'primaria_ps4', 'primaria_ps5', 'secundaria', 'disponible', 'suspendido', 'precio_cop', 'created_at'];
         if ($puedeVerDatos) {
             array_push($columnas, 'correo', 'contrasena');
         }
@@ -473,7 +499,7 @@ class CorreoJuegoController extends Controller
         $imagenes = DB::table('juegos')->whereNotNull('url_imagen')->get(['nombre', 'url_imagen'])
             ->keyBy(fn ($juego) => mb_strtolower(trim($juego->nombre)));
         $correos->getCollection()->transform(function (CorreoJuego $correo) use ($imagenes) {
-            $habilitada = (bool) $correo->disponible;
+            $habilitada = (bool) $correo->disponible && ! $correo->suspendido;
             $correo->setAttribute('cupos_primaria_ps4', $habilitada ? max(0, 2 - (int) $correo->primaria_ps4) : 0);
             $correo->setAttribute('cupos_primaria_ps5', $habilitada ? max(0, 2 - (int) $correo->primaria_ps5) : 0);
             $correo->setAttribute('cupo_secundaria', $habilitada && (int) $correo->secundaria === 0 ? 1 : 0);

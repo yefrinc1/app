@@ -14,6 +14,7 @@ class CorreoJuego extends Model
 
     protected $casts = [
         'disponible' => 'boolean',
+        'suspendido' => 'boolean',
         'es_cuenta_madre' => 'boolean',
     ];
 

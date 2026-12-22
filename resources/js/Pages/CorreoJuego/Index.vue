@@ -155,6 +155,41 @@ const closeModal = () => {
 };
 
 // Confirmación antes de eliminar un correo
+const cambiarSuspension = (correo) => {
+    const suspender = !correo.suspendido;
+    swalWithTailwind.fire({
+        title: suspender ? '¿Suspender esta cuenta?' : '¿Reactivar esta cuenta?',
+        text: suspender
+            ? 'Quedará no disponible y no se volverá a vender hasta que la reactives.'
+            : 'Volverá a estar disponible si todavía tiene cupos.',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: suspender ? 'Sí, suspender' : 'Sí, reactivar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: suspender ? '#d97706' : '#15803d',
+        reverseButtons: true,
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+        router.patch(route('correo-juegos.suspension', correo.id), { suspendido: suspender }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                swalWithTailwind.fire({
+                    title: suspender ? 'Cuenta suspendida' : 'Cuenta reactivada',
+                    icon: 'success',
+                    timer: 1400,
+                    showConfirmButton: false,
+                });
+            },
+            onError: () => {
+                swalWithTailwind.fire({
+                    title: 'No se pudo actualizar la suspensión',
+                    icon: 'error',
+                });
+            },
+        });
+    });
+};
+
 const eliminarCorreo = (id) => {
     swalWithTailwind.fire({
         title: '¿Seguro que deseas eliminar este correo juego?',
@@ -322,6 +357,15 @@ const formatearFecha = (fecha) => {
                                                 <i class="fa-solid fa-user-pen"></i>
                                             </SecondaryButton>
 
+                                            <SecondaryButton
+                                                class="w-8 h-8 flex items-center justify-center"
+                                                :class="correo.suspendido ? 'text-green-700' : 'text-amber-700'"
+                                                :title="correo.suspendido ? 'Reactivar cuenta' : 'Suspender cuenta'"
+                                                @click="cambiarSuspension(correo)"
+                                            >
+                                                <i :class="correo.suspendido ? 'fa-solid fa-play' : 'fa-solid fa-pause'"></i>
+                                            </SecondaryButton>
+
                                             <DangerButton class="w-8 h-8 flex items-center justify-center"
                                                 @click="eliminarCorreo(correo.id)">
                                                 <i class="fa-solid fa-trash"></i>
@@ -340,6 +384,13 @@ const formatearFecha = (fecha) => {
                                                 >
                                                     <i class="fa-solid fa-crown"></i>
                                                     Madre
+                                                </span>
+                                                <span
+                                                    v-if="correo.suspendido"
+                                                    class="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800"
+                                                >
+                                                    <i class="fa-solid fa-ban"></i>
+                                                    Suspendido
                                                 </span>
                                             </div>
 
@@ -415,18 +466,22 @@ const formatearFecha = (fecha) => {
                                         <span
                                             :class="[
                                                 'inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold',
-                                                correo.disponible == 1
-                                                    ? 'bg-green-100 text-green-800'
-                                                    : 'bg-red-100 text-red-800'
+                                                correo.suspendido
+                                                    ? 'bg-orange-100 text-orange-800'
+                                                    : (correo.disponible == 1
+                                                        ? 'bg-green-100 text-green-800'
+                                                        : 'bg-red-100 text-red-800')
                                             ]"
                                         >
                                             <i
-                                                :class="correo.disponible == 1
-                                                    ? 'fa-solid fa-circle-check'
-                                                    : 'fa-solid fa-circle-xmark'"
+                                                :class="correo.suspendido
+                                                    ? 'fa-solid fa-ban'
+                                                    : (correo.disponible == 1
+                                                        ? 'fa-solid fa-circle-check'
+                                                        : 'fa-solid fa-circle-xmark')"
                                             ></i>
 
-                                            {{ correo.disponible == 1 ? 'Disponible' : 'No disponible' }}
+                                            {{ correo.suspendido ? 'Suspendido' : (correo.disponible == 1 ? 'Disponible' : 'No disponible') }}
                                         </span>
                                     </td>
                                 </tr>

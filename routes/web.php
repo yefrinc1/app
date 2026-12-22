@@ -92,6 +92,7 @@ Route::middleware(['auth', EnsurePanelAdministrativo::class])->group(function ()
     Route::get('/correo-juegos/creacion-completa', [CorreoCreacionCompletaController::class, 'create'])->name('correo-juegos.creacion-completa');
     Route::get('/correo-juegos/creacion-completa/madres', [CorreoCreacionCompletaController::class, 'buscarMadres'])->name('correo-juegos.creacion-completa.madres');
     Route::post('/correo-juegos/creacion-completa', [CorreoCreacionCompletaController::class, 'store'])->name('correo-juegos.creacion-completa.store');
+    Route::patch('/correo-juegos/{correo_juego}/suspension', [CorreoJuegoController::class, 'actualizarSuspension'])->name('correo-juegos.suspension');
     Route::resource('/correo-juegos', CorreoJuegoController::class);
     Route::get('/ventas/comprobar-existencia-juego', [VentasController::class, 'comprobarExistenciaJuegoApi'])->name('ventas.comprobar-existencia-juego');
     Route::get('/ventas/clientes/buscar', [VentasController::class, 'buscarCliente'])->name('ventas.clientes.buscar');
